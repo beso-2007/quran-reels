@@ -145,14 +145,15 @@ main {
 select, input[type="text"], input[type="number"] {
   width: 100%;
   margin-top: 6px;
-  padding: 11px 12px;
+  padding: 12px;
   border-radius: 11px;
   border: 1px solid var(--line);
   background: #0b1220;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   font-family: inherit;
   appearance: none;
+  min-height: 48px;
 }
 
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible {
@@ -168,7 +169,8 @@ input[type="range"] {
 
 button, .primary, .ghost {
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16px;
+  min-height: 48px;
   border-radius: 12px;
   border: 1px solid transparent;
   padding: 12px 16px;
@@ -304,4 +306,41 @@ button:active, .primary:active { transform: translateY(1px); }
   .stage { width: 100%; }
   .bgs { grid-template-columns: repeat(5, 1fr); }
   .grid2 { gap: 14px; }
+}
+
+/* ---------- phones: one column, full-width controls, roomy taps ---------- */
+@media (max-width: 599px) {
+  body { overflow-x: hidden; }
+  main {
+    padding: 12px 12px calc(28px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  .top { padding: 10px 14px; }
+  .brand { font-size: 17px; gap: 8px; }
+  .brand small { font-size: 11px; padding: 2px 8px; }
+  .stage-wrap { gap: 6px; }
+  .stage { width: min(200px, 56vw); border-radius: 14px; }
+  .stage-note { font-size: 11px; }
+  .card { padding: 14px; border-radius: 14px; }
+  .card h2 { font-size: 14px; margin-bottom: 10px; }
+  .grid2 { grid-template-columns: 1fr; gap: 0; }
+  .field { margin-bottom: 14px; font-size: 13px; }
+  .chips { gap: 8px; margin-bottom: 14px; }
+  .chip { padding: 10px 14px; font-size: 13px; min-height: 40px; }
+  .ayah-preview { font-size: 18px; line-height: 2; max-height: 150px; padding: 10px 12px; }
+  .bgs { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .bg { border-radius: 12px; }
+  .bg span { font-size: 11px; padding: 4px 2px; }
+  .upload-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .upload { width: 100%; justify-content: center; min-height: 50px; font-size: 15px; }
+  #tryAudio { width: 100%; }
+  .progress { height: 10px; }
+  .result video { max-height: 52vh; }
+  .result-actions { flex-direction: column; }
+  .result-actions .primary, .result-actions .ghost { width: 100%; }
+  .about ul { padding-inline-start: 16px; font-size: 12.5px; }
+}
+@media (max-width: 340px) {
+  .bgs { grid-template-columns: repeat(2, 1fr); }
+  .brand small { display: none; }
 }
