@@ -348,6 +348,7 @@ async function generate() {
         canvas,
         audioBuffer,
         fps,
+        bitrate,
         duration: total,
         drawAt: (t) => frameRenderer.drawAt(t),
         onProgress: (p) => setProgress(0.26 + 0.74 * p)
