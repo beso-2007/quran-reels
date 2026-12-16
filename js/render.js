@@ -287,7 +287,7 @@ export function createRenderer(canvas, config) {
       const zoom = 1.05 + 0.07 * p;
       const drift = (p - 0.5) * W * 0.03;
       drawCover(cfg.image, zoom, drift);
-      ctx.fillStyle = "rgba(4,7,13,0.46)";
+      ctx.fillStyle = "rgba(4,7,13,0.54)";
       ctx.fillRect(0, 0, W, H);
     } else {
       if (!base) buildBase();
