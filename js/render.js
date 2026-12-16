@@ -22,6 +22,7 @@ export const BACKGROUNDS = [
 
 const FONT_STACK = '"Amiri Quran", "Noto Naskh Arabic", serif';
 const TEXT_COLOR = "#fffdf7";
+const HIGHLIGHT_COLOR = "#ffd75e";
 
 function hexToRgba(hex, alpha) {
   const h = hex.replace("#", "");
@@ -163,24 +164,9 @@ export function createRenderer(canvas, config) {
     ctx.drawImage(img, (W - dw) / 2 + dx, (H - dh) / 2, dw, dh);
   }
 
-  function wrapLines(text, maxWidth) {
-    const words = text.split(/\s+/).filter(Boolean);
-    const lines = [];
-    let current = "";
-    for (const word of words) {
-      const candidate = current ? current + " " + word : word;
-      if (!current || ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = word;
-      }
-    }
-    if (current) lines.push(current);
-    return lines;
-  }
-
-  function layout(text) {
+  // Wrap the ayah into mushaf-like lines of words. Words are kept separate so each one
+  // can be lit while the reciter is on it.
+  function layoutWords(text) {
     const cached = layoutCache.get(text);
     if (cached) return cached;
     const maxWidth = W * 0.84;
@@ -190,17 +176,37 @@ export function createRenderer(canvas, config) {
     let result = null;
     for (; size >= minSize; size -= Math.max(2, Math.round(W * 0.003))) {
       ctx.font = `400 ${size}px ${FONT_STACK}`;
-      const lines = wrapLines(text, maxWidth);
+      const space = ctx.measureText(" ").width;
+      const words = text
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((word) => ({ text: word, width: ctx.measureText(word).width }));
+      const lines = [];
+      let current = [];
+      let currentWidth = 0;
+      for (const word of words) {
+        const extra = current.length ? space + word.width : word.width;
+        if (!current.length || currentWidth + extra <= maxWidth) {
+          current.push(word);
+          currentWidth += extra;
+        } else {
+          lines.push({ words: current, width: currentWidth });
+          current = [word];
+          currentWidth = word.width;
+        }
+      }
+      if (current.length) lines.push({ words: current, width: currentWidth });
       const lineHeight = size * 1.95;
       if (lines.length * lineHeight <= maxHeight) {
-        result = { size, lines, lineHeight };
+        result = { size, lines, lineHeight, space };
         break;
       }
     }
     if (!result) {
       ctx.font = `400 ${minSize}px ${FONT_STACK}`;
-      const lines = wrapLines(text, maxWidth);
-      result = { size: minSize, lines, lineHeight: minSize * 1.9 };
+      const space = ctx.measureText(" ").width;
+      const words = text.split(/\s+/).filter(Boolean).map((word) => ({ text: word, width: ctx.measureText(word).width }));
+      result = { size: minSize, lines: [{ words, width: W * 0.84 }], lineHeight: minSize * 1.9, space };
     }
     layoutCache.set(text, result);
     return result;
@@ -232,32 +238,48 @@ export function createRenderer(canvas, config) {
   }
 
   function drawAyahText(seg, t) {
-    const { size, lines, lineHeight } = layout(seg.text);
+    const { size, lines, lineHeight, space } = layoutWords(seg.text);
+    const timings = seg.words || [];
     let alpha = 1;
-    let dy = 0;
     if (cfg.effect !== "none") {
       const sinceStart = t - seg.start;
       const untilEnd = seg.start + seg.dur - t;
-      const fadeIn = 0.5;
-      const fadeOut = 0.4;
-      const a = Math.min(smoothstep(sinceStart / fadeIn), smoothstep(untilEnd / fadeOut));
+      const a = Math.min(smoothstep(sinceStart / 0.5), smoothstep(untilEnd / 0.4));
       alpha = Math.max(0, Math.min(1, a));
-      if (cfg.effect === "rise") dy = (1 - smoothstep(sinceStart / fadeIn)) * H * 0.045;
     }
     const y0 = H * 0.5 - ((lines.length - 1) * lineHeight) / 2;
 
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.font = `400 ${size}px ${FONT_STACK}`;
-    ctx.textAlign = "center";
+    ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
-    ctx.fillStyle = TEXT_COLOR;
-    ctx.shadowColor = "rgba(0,0,0,0.62)";
-    ctx.shadowBlur = W * 0.022;
-    ctx.shadowOffsetY = W * 0.004;
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], W / 2, y0 + i * lineHeight + dy);
+
+    let index = 0;
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const line = lines[lineIndex];
+      const first = timings[index];
+      const revealAt = first ? first.start : seg.start;
+      if (t < revealAt) {
+        index += line.words.length;
+        continue;
+      }
+      const lineAlpha = alpha * smoothstep((t - revealAt) / 0.35);
+      let x = W / 2 + line.width / 2;
+      const y = y0 + lineIndex * lineHeight;
+
+      for (const word of line.words) {
+        const timing = timings[index];
+        const active = timing ? t >= timing.start && t < timing.end : false;
+        ctx.globalAlpha = lineAlpha;
+        ctx.fillStyle = active ? HIGHLIGHT_COLOR : TEXT_COLOR;
+        ctx.shadowColor = active ? "rgba(255,198,74,0.55)" : "rgba(0,0,0,0.62)";
+        ctx.shadowBlur = active ? W * 0.03 : W * 0.022;
+        ctx.shadowOffsetY = W * 0.004;
+        ctx.fillText(word.text, x, y);
+        x -= word.width + space;
+        index += 1;
+      }
     }
     ctx.restore();
   }
