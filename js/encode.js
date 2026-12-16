@@ -193,11 +193,32 @@ export function recorderAvailable() {
 }
 
 // Real-time fallback: paint frames as fast as the clock allows and record the canvas + audio.
+// The canvas must be in the document and already painted before any capture starts, otherwise
+// the encoder receives no frames and some devices emit solid green until the first paint.
 export async function recordFallback(options) {
   const { canvas, audioBuffer, fps, drawAt, duration, onProgress, bitrate } = options;
 
-  const stream = canvas.captureStream(fps);
+  // 1. Paint frame zero and let the compositor take it before capture begins.
+  drawAt(0);
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  // 2. Manual frame delivery when the browser supports it, so only painted frames are captured.
+  let stream = canvas.captureStream(0);
+  let videoTrack = stream.getVideoTracks()[0];
+  const manualFrames = !!(videoTrack && typeof videoTrack.requestFrame === "function");
+  if (!manualFrames) {
+    stream = canvas.captureStream(fps);
+    videoTrack = stream.getVideoTracks()[0];
+  }
+
   const audioContext = new AudioContext();
+  if (audioContext.state === "suspended") {
+    try {
+      await audioContext.resume();
+    } catch (err) {
+      // the audio track will simply stay silent
+    }
+  }
   const destination = audioContext.createMediaStreamDestination();
   const source = audioContext.createBufferSource();
   source.buffer = audioBuffer;
@@ -214,15 +235,18 @@ export async function recordFallback(options) {
     recorder.onstop = resolve;
   });
 
-  source.start();
+  // 3. Audio is the clock, so a slow first paint cannot shift the picture against the sound.
+  const startAt = audioContext.currentTime + 0.15;
+  source.start(startAt);
   recorder.start(250);
+  if (manualFrames) videoTrack.requestFrame();
 
-  const startedAt = performance.now();
   await new Promise((resolve) => {
     const loop = () => {
-      const elapsed = Math.min(duration, (performance.now() - startedAt) / 1000);
+      const elapsed = Math.min(duration, Math.max(0, audioContext.currentTime - startAt));
       drawAt(elapsed);
-      if (onProgress) onProgress(elapsed / duration);
+      if (manualFrames && typeof videoTrack.requestFrame === "function") videoTrack.requestFrame();
+      if (onProgress) onProgress(duration > 0 ? elapsed / duration : 1);
       if (elapsed >= duration) resolve();
       else requestAnimationFrame(loop);
     };
