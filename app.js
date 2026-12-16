@@ -103,14 +103,23 @@ function currentAyahText() {
 }
 
 function updateAyahPreview() {
-  const text = currentAyahText();
-  $("ayahText").textContent = text || "…";
   const count = state.surah ? state.surah.ayahs.length : 0;
   $("ayahFrom").max = String(Math.max(1, count));
   $("ayahTo").max = String(Math.max(1, count));
-  $("stageNote").textContent = state.surah
-    ? `سورة ${state.surah.ar} — آية ${toArabicDigits(state.from)}`
-    : "معاينة سريعة للآية اللي مختارها";
+  if (!state.surah) {
+    $("ayahText").textContent = "…";
+    $("stageNote").textContent = "معاينة سريعة للآية اللي مختارها";
+    return;
+  }
+  const from = Math.min(Math.max(1, Number(state.from) || 1), count);
+  const to = Math.min(Math.max(from, Number(state.to) || from), count);
+  const lines = [];
+  for (let n = from; n <= to && n <= from + 19; n++) {
+    lines.push(`${toArabicDigits(n)} · ${state.surah.ayahs[n - 1]}`);
+  }
+  $("ayahText").textContent = lines.join("\n");
+  const range = from === to ? `آية ${toArabicDigits(from)}` : `آيات ${toArabicDigits(from)}-${toArabicDigits(to)}`;
+  $("stageNote").textContent = `سورة ${state.surah.ar} — ${range}`;
 }
 
 async function renderPreview() {
@@ -339,6 +348,9 @@ async function generate() {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
+    canvas.className = "render-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
 
     await ensureFont();
 
@@ -419,11 +431,13 @@ async function generate() {
         ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}.`
         : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
 
+    canvas.remove();
     $("result").hidden = false;
     $("result").scrollIntoView({ behavior: "smooth", block: "start" });
     setProgress(null);
     setStatus("خلص.", "ok");
   } catch (error) {
+    document.querySelectorAll(".render-canvas").forEach((node) => node.remove());
     setProgress(null);
     setStatus(friendlyError(error), "err");
   } finally {
@@ -456,6 +470,20 @@ async function handleImage(file) {
 function wireEvents() {
   $("surah").addEventListener("change", (event) => {
     selectSurah(Number(event.target.value), 1, 1);
+  });
+  $("ayahFrom").addEventListener("input", () => {
+    const value = Number($("ayahFrom").value);
+    if (Number.isInteger(value) && value > 0) {
+      state.from = value;
+      updateAyahPreview();
+    }
+  });
+  $("ayahTo").addEventListener("input", () => {
+    const value = Number($("ayahTo").value);
+    if (Number.isInteger(value) && value > 0) {
+      state.to = value;
+      updateAyahPreview();
+    }
   });
   $("ayahFrom").addEventListener("change", () => {
     const from = Number($("ayahFrom").value);
