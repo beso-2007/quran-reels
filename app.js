@@ -70,6 +70,24 @@ function sanitizeText(value, maxLength) {
     .slice(0, maxLength);
 }
 
+const DIACRITICS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g;
+
+// everyayah ships one mp3 per ayah with no word timings, so the words are spread across
+// the recitation in proportion to how long each word is to pronounce.
+function wordTimings(text, start, speechDuration) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const weights = words.map((word) => Math.max(1, word.replace(DIACRITICS, "").length));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let cursor = start;
+  return words.map((word, index) => {
+    const slice = (weights[index] / total) * speechDuration;
+    const timing = { start: cursor, end: cursor + slice };
+    cursor += slice;
+    return timing;
+  });
+}
+
 async function ensureFont() {
   if (!document.fonts || !document.fonts.load) return;
   try {
@@ -122,7 +140,7 @@ async function renderPreview() {
     });
   }
   renderer.update({
-    segments: [{ start: 0, dur: 1.6, ayah: state.from, text }]
+    segments: [{ start: 0, dur: 1.6, ayah: state.from, text, words: wordTimings(text, 0, 1.6) }]
   });
   renderer.drawAt(0.9);
 }
@@ -296,7 +314,15 @@ async function generate() {
         state.durationMode === "fixed"
           ? Math.max(state.fixedSec, audio.duration + 0.15)
           : audio.duration + state.gap;
-      segments.push({ start: cursor, dur, buffer: audio, ayah: ayahs[i].n, text: ayahs[i].text });
+      const spoken = Math.min(audio.duration, dur);
+      segments.push({
+        start: cursor,
+        dur,
+        buffer: audio,
+        ayah: ayahs[i].n,
+        text: ayahs[i].text,
+        words: wordTimings(ayahs[i].text, cursor, spoken)
+      });
       cursor += dur;
     }
     const total = cursor;
