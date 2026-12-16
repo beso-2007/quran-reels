@@ -222,6 +222,7 @@ button:active, .primary:active { transform: translateY(1px); }
 .chip:hover { border-color: var(--gold-2); color: var(--ink); }
 
 .ayah-preview {
+  white-space: pre-line;
   margin: 0;
   padding: 12px 14px;
   border-radius: 12px;
@@ -346,4 +347,16 @@ button:active, .primary:active { transform: translateY(1px); }
 @media (max-width: 340px) {
   .bgs { grid-template-columns: repeat(2, 1fr); }
   .brand small { display: none; }
+}
+
+/* the encoding canvas lives in the document so the compositor paints it: an opaque 2x2 px
+   corner dot, effectively invisible, but never a detached or fully transparent layer */
+.render-canvas {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  pointer-events: none;
+  z-index: 0;
 }
