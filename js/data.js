@@ -30,6 +30,68 @@ export const RECITERS = [
 
 const AUDIO_BASE = "https://everyayah.com/data/";
 
+// Reciters that exist on quran.com's word-timing API (recitation id). The audio still comes
+// from everyayah; only the word boundaries come from here.
+export const WORD_TIMING_IDS = {
+  "Minshawy_Murattal_128kbps": 9,
+  "Minshawy_Mujawwad_192kbps": 8,
+  "Abdul_Basit_Murattal_192kbps": 2,
+  "Abdul_Basit_Mujawwad_128kbps": 1,
+  "Husary_128kbps": 6,
+  "Husary_Muallim_128kbps": 12,
+  "Abdurrahmaan_As-Sudais_192kbps": 3,
+  "Saood_ash-Shuraym_128kbps": 10,
+  "Alafasy_128kbps": 7,
+  "Abu_Bakr_Ash-Shaatree_128kbps": 4,
+  "Hani_Rifai_192kbps": 5,
+  "Mohammad_al_Tablaway_128kbps": 11,
+};
+
+export function hasWordTimings(reciterId) {
+  return Boolean(WORD_TIMING_IDS[reciterId]);
+}
+
+const TIMINGS_BASE = "https://api.qurancdn.com/api/qdc/audio/reciters/";
+const timingsCache = new Map();
+
+// Word-level timings for one surah: verse_key -> { from, to, segments: [[wordIndex, startMs, endMs], ...] }
+export async function loadVerseTimings(surah, reciterId) {
+  const id = WORD_TIMING_IDS[reciterId];
+  if (!id) return null;
+  const key = id + ":" + surah;
+  if (timingsCache.has(key)) return timingsCache.get(key);
+  const url = `${TIMINGS_BASE}${id}/audio_files?chapter=${surah}&segments=true`;
+  try {
+    let response = null;
+    if ("caches" in window) {
+      const cache = await caches.open("quran-timings-v1");
+      response = await cache.match(url);
+      if (!response) {
+        const network = await fetch(url, { mode: "cors", credentials: "omit" });
+        if (!network.ok) throw new Error("TIMINGS_HTTP_" + network.status);
+        await cache.put(url, network.clone());
+        response = network;
+      }
+    } else {
+      response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (!response.ok) throw new Error("TIMINGS_HTTP_" + response.status);
+    }
+    const payload = await response.json();
+    const file = (payload.audio_files || [])[0];
+    const map = new Map();
+    for (const verse of (file && file.verse_timings) || []) {
+      if (verse && verse.verse_key && verse.segments && verse.segments.length) {
+        map.set(verse.verse_key, verse);
+      }
+    }
+    timingsCache.set(key, map);
+    return map;
+  } catch (err) {
+    timingsCache.set(key, null);
+    return null;
+  }
+}
+
 function pad3(n) {
   return String(n).padStart(3, "0");
 }
