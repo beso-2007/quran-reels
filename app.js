@@ -1,0 +1,520 @@
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js";
+import { RECITERS, audioUrl, loadSurahIndex, loadSurah } from "./js/data.js";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js";
+
+const $ = (id) => document.getElementById(id);
+
+const PRESETS = [
+  { s: 2, from: 255, to: 255, label: "آية الكرسي" },
+  { s: 67, from: 1, to: 5, label: "الملك ١-٥" },
+  { s: 112, from: 1, to: 4, label: "الإخلاص" },
+  { s: 1, from: 1, to: 7, label: "الفاتحة" },
+  { s: 55, from: 1, to: 4, label: "الرحمن ١-٤" },
+  { s: 93, from: 1, to: 11, label: "الضحى" }
+];
+
+const QUALITY_BITRATE = {
+  "1080x1920": { high: 8_000_000, medium: 5_000_000, low: 2_500_000 },
+  "720x1280": { high: 4_500_000, medium: 3_000_000, low: 1_500_000 }
+};
+
+const state = {
+  index: [],
+  surah: null,
+  surahNum: 1,
+  from: 1,
+  to: 1,
+  reciter: RECITERS[0].id,
+  bg: BACKGROUNDS[0].id,
+  image: null,
+  durationMode: "auto",
+  fixedSec: 6,
+  gap: 0.35,
+  size: "1080x1920",
+  quality: "medium",
+  effect: "fade",
+  watermark: "",
+  busy: false,
+  objectUrl: null
+};
+
+let renderer = null;
+let previewToken = 0;
+
+function setStatus(message, kind) {
+  const node = $("status");
+  node.textContent = message || "";
+  node.className = "status" + (kind ? " " + kind : "");
+}
+
+function setProgress(value) {
+  const wrap = $("progress");
+  if (value == null) {
+    wrap.hidden = true;
+    $("bar").style.width = "0%";
+    return;
+  }
+  wrap.hidden = false;
+  $("bar").style.width = Math.max(0, Math.min(100, Math.round(value * 100))) + "%";
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  $("generate").disabled = busy;
+  $("generate").textContent = busy ? "جاري التوليد..." : "توليد الفيديو";
+}
+
+function sanitizeText(value, maxLength) {
+  return String(value || "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .slice(0, maxLength);
+}
+
+async function ensureFont() {
+  if (!document.fonts || !document.fonts.load) return;
+  try {
+    await document.fonts.load('400 64px "Amiri Quran"', "بسم الله الرحمن الرحيم");
+  } catch (err) {
+    // the renderer falls back to a system Arabic font
+  }
+}
+
+function currentAyahText() {
+  if (!state.surah) return "";
+  return state.surah.ayahs[state.from - 1] || "";
+}
+
+function updateAyahPreview() {
+  const text = currentAyahText();
+  $("ayahText").textContent = text || "…";
+  const count = state.surah ? state.surah.ayahs.length : 0;
+  $("ayahFrom").max = String(Math.max(1, count));
+  $("ayahTo").max = String(Math.max(1, count));
+  $("stageNote").textContent = state.surah
+    ? `سورة ${state.surah.ar} — آية ${toArabicDigits(state.from)}`
+    : "معاينة سريعة للآية اللي مختارها";
+}
+
+async function renderPreview() {
+  const token = ++previewToken;
+  const text = currentAyahText();
+  if (!text) return;
+  await ensureFont();
+  if (token !== previewToken) return;
+  const canvas = $("preview");
+  if (!renderer) {
+    renderer = createRenderer(canvas, {
+      background: state.bg,
+      image: state.image,
+      watermark: state.watermark,
+      effect: state.effect,
+      surahName: state.surah ? "سورة " + state.surah.ar : "",
+      segments: []
+    });
+  } else {
+    renderer.update({
+      background: state.bg,
+      image: state.image,
+      watermark: state.watermark,
+      effect: state.effect,
+      surahName: state.surah ? "سورة " + state.surah.ar : "",
+      duration: 0
+    });
+  }
+  renderer.update({
+    segments: [{ start: 0, dur: 1.6, ayah: state.from, text }]
+  });
+  renderer.drawAt(0.9);
+}
+
+async function selectSurah(number, fromAyah, toAyah) {
+  const data = await loadSurah(number);
+  state.surahNum = number;
+  state.surah = data;
+  const count = data.ayahs.length;
+  const from = Math.min(Math.max(1, Number(fromAyah) || 1), count);
+  const to = Math.min(Math.max(from, Number(toAyah) || from), count);
+  state.from = from;
+  state.to = to;
+  $("ayahFrom").value = String(from);
+  $("ayahTo").value = String(to);
+  updateAyahPreview();
+  renderPreview();
+}
+
+function fillSurahSelect() {
+  const select = $("surah");
+  const fragment = document.createDocumentFragment();
+  for (const surah of state.index) {
+    const option = document.createElement("option");
+    option.value = String(surah.n);
+    option.textContent = `${surah.n}. ${surah.ar}`;
+    fragment.appendChild(option);
+  }
+  select.appendChild(fragment);
+  select.value = String(state.surahNum);
+}
+
+function fillReciterSelect() {
+  const select = $("reciter");
+  const fragment = document.createDocumentFragment();
+  for (const reciter of RECITERS) {
+    const option = document.createElement("option");
+    option.value = reciter.id;
+    option.textContent = reciter.ar;
+    fragment.appendChild(option);
+  }
+  select.appendChild(fragment);
+  select.value = state.reciter;
+}
+
+function fillBackgrounds() {
+  const wrap = $("bgs");
+  for (const bg of BACKGROUNDS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bg";
+    button.dataset.id = bg.id;
+    button.setAttribute("aria-pressed", String(bg.id === state.bg));
+    button.setAttribute("aria-label", "خلفية " + bg.name);
+    button.style.background = `linear-gradient(160deg, ${bg.from}, ${bg.to})`;
+    const label = document.createElement("span");
+    label.textContent = bg.name;
+    button.appendChild(label);
+    button.addEventListener("click", () => {
+      state.bg = bg.id;
+      for (const node of wrap.querySelectorAll(".bg")) {
+        node.setAttribute("aria-pressed", String(node.dataset.id === bg.id));
+      }
+      $("bgNote").textContent = "";
+      renderPreview();
+    });
+    wrap.appendChild(button);
+  }
+}
+
+function fillPresets() {
+  const wrap = $("presets");
+  for (const preset of PRESETS) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = preset.label;
+    chip.addEventListener("click", async () => {
+      $("surah").value = String(preset.s);
+      await selectSurah(preset.s, preset.from, preset.to);
+    });
+    wrap.appendChild(chip);
+  }
+}
+
+function validate() {
+  const count = state.surah ? state.surah.ayahs.length : 0;
+  if (!count) return { ok: false, msg: "استنى السورة تتحمّل الأول." };
+  const from = Number($("ayahFrom").value);
+  const to = Number($("ayahTo").value);
+  if (!Number.isInteger(from) || !Number.isInteger(to)) {
+    return { ok: false, msg: "اكتب رقم الآية بالأرقام." };
+  }
+  if (from < 1 || from > count) return { ok: false, msg: `رقم الآية لازم يكون بين ١ و${count}.` };
+  if (to < from) return { ok: false, msg: "آخر آية لازم تكون بعد أول آية." };
+  if (to > count) return { ok: false, msg: `آخر آية في السورة ${count}.` };
+  if (to - from > 19) return { ok: false, msg: "الحد الأقصى ٢٠ آية في الفيديو الواحد." };
+  state.from = from;
+  state.to = to;
+  return { ok: true };
+}
+
+async function fetchAudioBuffer(url, audioContext) {
+  let response;
+  if ("caches" in window) {
+    try {
+      const cache = await caches.open("quran-audio-v1");
+      response = await cache.match(url);
+      if (!response) {
+        const network = await fetch(url, { mode: "cors", credentials: "omit" });
+        if (!network.ok) throw new Error("AUDIO_HTTP_" + network.status);
+        await cache.put(url, network.clone());
+        response = network;
+      }
+    } catch (err) {
+      if (err && String(err.message || "").startsWith("AUDIO_HTTP_")) throw err;
+      response = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (!response.ok) throw new Error("AUDIO_HTTP_" + response.status);
+    }
+  } else {
+    response = await fetch(url, { mode: "cors", credentials: "omit" });
+    if (!response.ok) throw new Error("AUDIO_HTTP_" + response.status);
+  }
+  const bytes = await response.arrayBuffer();
+  return audioContext.decodeAudioData(bytes);
+}
+
+function friendlyError(error) {
+  const message = String((error && error.message) || error || "");
+  if (message.startsWith("AUDIO_HTTP")) return "الصوت مش راضي ينزل من السيرفر. اتأكد من النت وجرب تاني.";
+  if (message === "NO_H264") return "المتصفح ده مش بيدعم تشفير H.264. جرب Chrome أو Edge على الكمبيوتر أو الموبايل.";
+  if (message === "NO_RECORDER") return "المتصفح ده مش قادر يعمل فيديو. جرب Chrome أو Edge أو Safari حديث.";
+  if (message === "SURAH_FETCH" || message === "INDEX_FETCH") return "ملفات المصحف مش موجودة. أعد تحميل الصفحة.";
+  return "حصل خطأ: " + message;
+}
+
+async function generate() {
+  if (state.busy) return;
+  const check = validate();
+  if (!check.ok) {
+    setStatus(check.msg, "err");
+    return;
+  }
+
+  setBusy(true);
+  setStatus("بنبدأ...");
+  setProgress(0.01);
+  $("result").hidden = true;
+
+  try {
+    const surah = await loadSurah(state.surahNum);
+    const ayahs = [];
+    for (let n = state.from; n <= state.to; n++) {
+      ayahs.push({ n, text: surah.ayahs[n - 1] });
+    }
+
+    const audioContext = new AudioContext();
+    const buffers = [];
+    for (let i = 0; i < ayahs.length; i++) {
+      setStatus(`بنزّل الصوت... ${toArabicDigits(i + 1)} من ${toArabicDigits(ayahs.length)}`);
+      buffers.push(await fetchAudioBuffer(audioUrl(state.reciter, state.surahNum, ayahs[i].n), audioContext));
+      setProgress(0.03 + 0.19 * ((i + 1) / ayahs.length));
+    }
+    await audioContext.close();
+
+    const segments = [];
+    let cursor = 0;
+    for (let i = 0; i < ayahs.length; i++) {
+      const audio = buffers[i];
+      const dur =
+        state.durationMode === "fixed"
+          ? Math.max(state.fixedSec, audio.duration + 0.15)
+          : audio.duration + state.gap;
+      segments.push({ start: cursor, dur, buffer: audio, ayah: ayahs[i].n, text: ayahs[i].text });
+      cursor += dur;
+    }
+    const total = cursor;
+    if (total > 180) throw new Error("الفيديو طويل أكتر من ٣ دقايق. قلّل عدد الآيات.");
+
+    setStatus("بنجهّز الصوت...");
+    setProgress(0.23);
+    const audioBuffer = await buildAudioTimeline(segments, 48000);
+
+    const [width, height] = state.size.split("x").map(Number);
+    const bitrate = QUALITY_BITRATE[state.size][state.quality];
+    const fps = 30;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    await ensureFont();
+
+    const frameRenderer = createRenderer(canvas, {
+      background: state.bg,
+      image: state.image,
+      watermark: state.watermark,
+      effect: state.effect,
+      surahName: "سورة " + surah.ar,
+      segments,
+      duration: total
+    });
+
+    const support = await canEncodeMp4(width, height, fps, bitrate);
+    let blob;
+    let ext;
+
+    if (support.ok) {
+      setStatus("بنعمل الفيديو... سيب الصفحة مفتوحة");
+      blob = await encodeMp4({
+        canvas,
+        audioBuffer,
+        fps,
+        bitrate,
+        duration: total,
+        drawAt: (t) => frameRenderer.drawAt(t),
+        onProgress: (p) => setProgress(0.26 + 0.74 * p)
+      });
+      ext = "mp4";
+    } else if (recorderAvailable()) {
+      setStatus("المتصفح ده مش بيدعم MP4 مباشرة، بنسجّل الفيديو بطريقة بديلة... سيب الصفحة مفتوحة");
+      blob = await recordFallback({
+        canvas,
+        audioBuffer,
+        fps,
+        duration: total,
+        drawAt: (t) => frameRenderer.drawAt(t),
+        onProgress: (p) => setProgress(0.26 + 0.74 * p)
+      });
+      ext = /^video\/mp4/.test(blob.type) ? "mp4" : "webm";
+    } else {
+      throw new Error("NO_RECORDER");
+    }
+
+    if (!blob || !blob.size) throw new Error("الفيديو طلع فاضي. جرب تاني.");
+
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(blob);
+
+    const video = $("video");
+    video.src = state.objectUrl;
+
+    const safeReciter = state.reciter.replace(/[^a-zA-Z0-9]/g, "");
+    const filename = `quran-${state.surahNum}-${state.from}-${state.to}-${safeReciter}.${ext}`;
+    const download = $("download");
+    download.href = state.objectUrl;
+    download.download = filename;
+    download.textContent = ext === "mp4" ? "تحميل الفيديو (MP4)" : "تحميل الفيديو (WebM)";
+
+    const shareButton = $("share");
+    const file = new File([blob], filename, { type: blob.type || "video/mp4" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      shareButton.hidden = false;
+      shareButton.onclick = async () => {
+        try {
+          await navigator.share({ files: [file], title: "ريلز قرآن" });
+        } catch (err) {
+          // the user dismissed the share sheet
+        }
+      };
+    } else {
+      shareButton.hidden = true;
+    }
+
+    $("resultNote").textContent =
+      ext === "mp4"
+        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size}.`
+        : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
+
+    $("result").hidden = false;
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
+    setProgress(null);
+    setStatus("خلص.", "ok");
+  } catch (error) {
+    setProgress(null);
+    setStatus(friendlyError(error), "err");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function handleImage(file) {
+  if (!file) return;
+  if (!String(file.type || "").startsWith("image/")) {
+    $("bgNote").textContent = "الملف ده مش صورة. اختار صورة JPG أو PNG أو WebP.";
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    $("bgNote").textContent = "الصورة كبيرة أكتر من ٢٠ ميجا. اختار صورة أصغر.";
+    return;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    if (state.image && state.image.close) state.image.close();
+    state.image = bitmap;
+    $("clearImage").hidden = false;
+    $("bgNote").textContent = `صورة من جهازك (${bitmap.width}×${bitmap.height}). مفيش رفع لأي مكان.`;
+    renderPreview();
+  } catch (err) {
+    $("bgNote").textContent = "مش عارف أقرا الصورة دي. جرب صورة تانية.";
+  }
+}
+
+function wireEvents() {
+  $("surah").addEventListener("change", (event) => {
+    selectSurah(Number(event.target.value), 1, 1);
+  });
+  $("ayahFrom").addEventListener("change", () => {
+    const from = Number($("ayahFrom").value);
+    if (Number.isInteger(from) && from > 0) {
+      state.from = from;
+      if (Number($("ayahTo").value) < from) $("ayahTo").value = String(from);
+      state.to = Number($("ayahTo").value);
+      updateAyahPreview();
+      renderPreview();
+    }
+  });
+  $("ayahTo").addEventListener("change", () => {
+    const to = Number($("ayahTo").value);
+    if (Number.isInteger(to) && to > 0) {
+      state.to = to;
+      updateAyahPreview();
+    }
+  });
+  $("reciter").addEventListener("change", (event) => {
+    state.reciter = event.target.value;
+  });
+  $("tryAudio").addEventListener("click", () => {
+    const audio = new Audio(audioUrl(state.reciter, state.surahNum, state.from));
+    audio.play().catch(() => setStatus("مش قادر يشغّل الصوت دلوقتي. جرب تاني.", "err"));
+  });
+  $("bgFile").addEventListener("change", (event) => {
+    handleImage(event.target.files && event.target.files[0]);
+    event.target.value = "";
+  });
+  $("clearImage").addEventListener("click", () => {
+    if (state.image && state.image.close) state.image.close();
+    state.image = null;
+    $("clearImage").hidden = true;
+    $("bgNote").textContent = "";
+    renderPreview();
+  });
+  $("durationMode").addEventListener("change", (event) => {
+    state.durationMode = event.target.value;
+    $("fixedWrap").hidden = state.durationMode !== "fixed";
+  });
+  $("fixedSec").addEventListener("input", (event) => {
+    state.fixedSec = Number(event.target.value);
+    $("fixedLabel").textContent = toArabicDigits(state.fixedSec) + " ث";
+  });
+  $("gap").addEventListener("input", (event) => {
+    state.gap = Number(event.target.value);
+    $("gapLabel").textContent = toArabicDigits(state.gap.toFixed(2)) + " ث";
+  });
+  $("size").addEventListener("change", (event) => {
+    state.size = event.target.value;
+  });
+  $("quality").addEventListener("change", (event) => {
+    state.quality = event.target.value;
+  });
+  $("effect").addEventListener("change", (event) => {
+    state.effect = event.target.value;
+    renderPreview();
+  });
+  $("watermark").addEventListener("input", (event) => {
+    state.watermark = sanitizeText(event.target.value, 48);
+    renderPreview();
+  });
+  $("generate").addEventListener("click", generate);
+}
+
+async function init() {
+  $("gapLabel").textContent = toArabicDigits(state.gap.toFixed(2)) + " ث";
+  $("fixedLabel").textContent = toArabicDigits(state.fixedSec) + " ث";
+  fillReciterSelect();
+  fillBackgrounds();
+  fillPresets();
+  wireEvents();
+
+  try {
+    state.index = await loadSurahIndex();
+    fillSurahSelect();
+    await selectSurah(1, 1, 1);
+  } catch (err) {
+    setStatus(friendlyError(err), "err");
+  }
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+}
+
+init();

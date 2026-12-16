@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ريلز قرآن — فيديوهات آيات من جهازك</title>
+<meta name="description" content="اختار السورة والآية والقارئ والخلفية، واضغط توليد: التطبيق يعمل فيديو ٩:١٦ بخط المصحف بالتشكيل، على جهازك من غير سيرفر.">
+<meta name="theme-color" content="#0a0f1c">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: https://everyayah.com; connect-src 'self' https://everyayah.com; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <span>ريلز قرآن</span>
+    <small>يعمل على جهازك</small>
+  </div>
+</header>
+
+<main>
+  <aside class="stage-wrap">
+    <div class="stage">
+      <canvas id="preview" width="270" height="480" aria-label="معاينة الفيديو"></canvas>
+    </div>
+    <p class="stage-note" id="stageNote">معاينة سريعة للآية اللي مختارها</p>
+  </aside>
+
+  <div class="controls">
+
+    <section class="card">
+      <h2><span>١</span> الآية</h2>
+      <label class="field">السورة
+        <select id="surah"></select>
+      </label>
+      <div class="grid2">
+        <label class="field">من آية
+          <input id="ayahFrom" type="number" inputmode="numeric" min="1" value="1">
+        </label>
+        <label class="field">إلى آية
+          <input id="ayahTo" type="number" inputmode="numeric" min="1" value="1">
+        </label>
+      </div>
+      <div class="chips" id="presets"></div>
+      <p class="ayah-preview" id="ayahText">…</p>
+    </section>
+
+    <section class="card">
+      <h2><span>٢</span> القارئ</h2>
+      <label class="field">القارئ
+        <select id="reciter"></select>
+      </label>
+      <button type="button" class="ghost" id="tryAudio">تجربة الصوت</button>
+    </section>
+
+    <section class="card">
+      <h2><span>٣</span> الخلفية</h2>
+      <div class="bgs" id="bgs" role="group" aria-label="اختيار الخلفية"></div>
+      <div class="upload-row">
+        <label class="upload">
+          صورة من جهازك
+          <input id="bgFile" type="file" accept="image/*">
+        </label>
+        <button type="button" class="ghost" id="clearImage" hidden>شيل الصورة</button>
+      </div>
+      <p class="hint" id="bgNote"></p>
+    </section>
+
+    <section class="card">
+      <h2><span>٤</span> الإعدادات</h2>
+      <label class="field">مدة الآية
+        <select id="durationMode">
+          <option value="auto">على طول الصوت (المستحسن)</option>
+          <option value="fixed">مدة ثابتة على الأقل</option>
+        </select>
+      </label>
+      <label class="field" id="fixedWrap" hidden>المدة الثابتة: <b id="fixedLabel">٦ ث</b>
+        <input id="fixedSec" type="range" min="2" max="20" step="1" value="6">
+      </label>
+      <label class="field">وقفة بين الآيات: <b id="gapLabel">٠٫٣٥ ث</b>
+        <input id="gap" type="range" min="0" max="2" step="0.05" value="0.35">
+      </label>
+      <div class="grid2">
+        <label class="field">المقاس
+          <select id="size">
+            <option value="1080x1920">1080×1920 (ريلز)</option>
+            <option value="720x1280">720×1280 (أسرع)</option>
+          </select>
+        </label>
+        <label class="field">الجودة
+          <select id="quality">
+            <option value="high">عالية</option>
+            <option value="medium" selected>متوسطة</option>
+            <option value="low">خفيفة</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid2">
+        <label class="field">ظهور الآية
+          <select id="effect">
+            <option value="fade">تلاشي</option>
+            <option value="rise">تلاشي + طلوع</option>
+            <option value="none">بدون</option>
+          </select>
+        </label>
+        <label class="field">العلامة المائية
+          <input id="watermark" type="text" maxlength="48" placeholder="@اسم_حسابك">
+        </label>
+      </div>
+    </section>
+
+    <section class="card gen">
+      <button type="button" class="primary" id="generate">توليد الفيديو</button>
+      <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card result" id="result" hidden>
+      <h2>الفيديو جاهز</h2>
+      <video id="video" controls playsinline preload="metadata"></video>
+      <div class="result-actions">
+        <a class="primary" id="download" download>تحميل الفيديو</a>
+        <button type="button" class="ghost" id="share" hidden>مشاركة</button>
+      </div>
+      <p class="hint" id="resultNote"></p>
+    </section>
+
+    <section class="card about">
+      <h2>عن المصادر</h2>
+      <ul>
+        <li>النص: المصحف العثماني بالتشكيل الكامل من <a href="https://tanzil.net" target="_blank" rel="noopener noreferrer">Tanzil.net</a> — من غير أي تعديل في النص.</li>
+        <li>الصوت: تلاوات آية آية من <a href="https://everyayah.com" target="_blank" rel="noopener noreferrer">EveryAyah.com</a>.</li>
+        <li>الخط: Amiri Quran — رخصة SIL Open Font License 1.1.</li>
+        <li>التوليد بيحصل على جهازك بالكامل. مفيش سيرفر ولا حساب ولا رفع لأي ملف.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
