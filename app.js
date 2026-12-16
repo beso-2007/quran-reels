@@ -1,5 +1,5 @@
 import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js";
-import { RECITERS, audioUrl, loadSurahIndex, loadSurah } from "./js/data.js";
+import { RECITERS, audioUrl, hasWordTimings, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js";
 import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js";
 
 const $ = (id) => document.getElementById(id);
@@ -86,6 +86,41 @@ function wordTimings(text, start, speechDuration) {
     cursor += slice;
     return timing;
   });
+}
+
+// Silence at the head of an ayah file, so the first word lights when the voice actually starts.
+function leadingSilence(buffer) {
+  const data = buffer.getChannelData(0);
+  const limit = Math.min(data.length, Math.floor(buffer.sampleRate * 1.5));
+  for (let i = 0; i < limit; i++) {
+    if (Math.abs(data[i]) > 0.02) return i / buffer.sampleRate;
+  }
+  return 0;
+}
+
+// quran.com's segments are absolute times in its own surah file; rebase them onto the
+// everyayah ayah file and rescale so the last word lands on the end of that file.
+function verseWordTimings(text, verse, audioStart, audioDuration, leadSilence) {
+  if (!verse || !verse.segments || !verse.segments.length) return null;
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const from = Number(verse.timestamp_from) || 0;
+  const to = Number(verse.timestamp_to) || from;
+  const theirDuration = (to - from) / 1000;
+  const spoken = audioDuration - leadSilence;
+  if (!(theirDuration > 0) || !(spoken > 0)) return null;
+  const scale = spoken / theirDuration;
+  const origin = audioStart + leadSilence;
+  let marks = verse.segments.map((item) => ({
+    start: origin + ((Number(item[1]) - from) / 1000) * scale,
+    end: origin + ((Number(item[2]) - from) / 1000) * scale
+  }));
+  if (marks.length > words.length) {
+    const extra = marks.length - words.length;
+    marks = extra === 4 ? marks.slice(4) : marks.slice(0, words.length);
+  }
+  if (marks.length !== words.length) return null;
+  return marks;
 }
 
 async function ensureFont() {
@@ -180,6 +215,14 @@ function fillSurahSelect() {
   }
   select.appendChild(fragment);
   select.value = String(state.surahNum);
+}
+
+function updateTimingNote() {
+  const note = $("timingNote");
+  if (!note) return;
+  note.textContent = hasWordTimings(state.reciter)
+    ? "توقيت الكلمات مضبوط على التلاوة (من بيانات quran.com)."
+    : "القارئ ده مش متاح بتوقيتات كلمات، فالتوقيت محسوب تقديريًا من طول الكلمات.";
 }
 
 function fillReciterSelect() {
@@ -315,26 +358,34 @@ async function generate() {
     }
     await audioContext.close();
 
+    const LEAD_IN = 0.4;
+    const timings = await loadVerseTimings(state.surahNum, state.reciter).catch(() => null);
+
     const segments = [];
     let cursor = 0;
+    let exactAyahs = 0;
     for (let i = 0; i < ayahs.length; i++) {
       const audio = buffers[i];
-      const dur =
-        state.durationMode === "fixed"
-          ? Math.max(state.fixedSec, audio.duration + 0.15)
-          : audio.duration + state.gap;
-      const spoken = Math.min(audio.duration, dur);
+      const audioStart = cursor + LEAD_IN;
+      const tail = state.durationMode === "fixed" ? Math.max(0, state.fixedSec - audio.duration) : state.gap;
+      const dur = LEAD_IN + audio.duration + tail;
+      const verse = timings ? timings.get(`${state.surahNum}:${ayahs[i].n}`) : null;
+      const head = leadingSilence(audio);
+      const exact = verseWordTimings(ayahs[i].text, verse, audioStart, audio.duration, head);
+      if (exact) exactAyahs += 1;
       segments.push({
         start: cursor,
+        audioStart,
         dur,
         buffer: audio,
         ayah: ayahs[i].n,
         text: ayahs[i].text,
-        words: wordTimings(ayahs[i].text, cursor, spoken)
+        words: exact || wordTimings(ayahs[i].text, audioStart + head, Math.max(0.2, audio.duration - head))
       });
       cursor += dur;
     }
     const total = cursor;
+    state.timingSource = exactAyahs === ayahs.length ? "exact" : exactAyahs > 0 ? "mixed" : "estimated";
     if (total > 180) throw new Error("الفيديو طويل أكتر من ٣ دقايق. قلّل عدد الآيات.");
 
     setStatus("بنجهّز الصوت...");
@@ -426,9 +477,15 @@ async function generate() {
       shareButton.hidden = true;
     }
 
+    const timingLine =
+      state.timingSource === "exact"
+        ? "توقيت الكلمات مضبوط على التلاوة."
+        : state.timingSource === "mixed"
+        ? "بعض الآيات بتوقيت مضبوط والباقي تقديري."
+        : "توقيت الكلمات تقديري للقارئ ده.";
     $("resultNote").textContent =
       ext === "mp4"
-        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}.`
+        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}. ${timingLine}`
         : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
 
     canvas.remove();
@@ -504,6 +561,7 @@ function wireEvents() {
   });
   $("reciter").addEventListener("change", (event) => {
     state.reciter = event.target.value;
+    updateTimingNote();
   });
   $("tryAudio").addEventListener("click", () => {
     const audio = new Audio(audioUrl(state.reciter, state.surahNum, state.from));
@@ -553,6 +611,7 @@ async function init() {
   $("gapLabel").textContent = toArabicDigits(state.gap.toFixed(2)) + " ث";
   $("fixedLabel").textContent = toArabicDigits(state.fixedSec) + " ث";
   fillReciterSelect();
+  updateTimingNote();
   fillBackgrounds();
   fillPresets();
   wireEvents();
