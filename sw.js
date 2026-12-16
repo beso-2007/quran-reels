@@ -1,6 +1,6 @@
 // Service worker: caches the app shell and the recitation audio the user actually uses,
 // so the second visit works offline.
-const SHELL_CACHE = "quran-reels-shell-v2";
+const SHELL_CACHE = "quran-reels-shell-v3";
 const AUDIO_CACHE = "quran-audio-v1";
 
 const SHELL_FILES = [
@@ -56,16 +56,18 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== self.location.origin) return;
 
+  // Network first, so a deployed update lands on the next load; the cache is the
+  // offline fallback.
   event.respondWith(
     caches.open(SHELL_CACHE).then(async (cache) => {
-      const cached = await cache.match(request, { ignoreSearch: false });
-      const network = fetch(request)
-        .then((response) => {
-          if (response && response.ok) cache.put(request, response.clone());
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
+      const cached = await cache.match(request);
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) cache.put(request, response.clone());
+        return response;
+      } catch (err) {
+        return cached || Response.error();
+      }
     })
   );
 });
