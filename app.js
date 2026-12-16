@@ -416,7 +416,7 @@ async function generate() {
 
     $("resultNote").textContent =
       ext === "mp4"
-        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size}.`
+        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}.`
         : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
 
     $("result").hidden = false;
