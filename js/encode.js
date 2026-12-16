@@ -147,36 +147,54 @@ export async function encodeMp4(options) {
   return new Blob([muxer.target.buffer], { type: "video/mp4" });
 }
 
-function pickRecorderMime() {
-  if (typeof MediaRecorder === "undefined") return "";
-  // Only containers we can name codecs for: a bare "video/mp4" lets Chrome put VP9/Opus
-  // inside an .mp4, which Instagram and TikTok reject.
-  const candidates = [
-    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-    "video/mp4;codecs=avc1.4D401E,mp4a.40.2",
-    "video/webm;codecs=vp9,opus",
-    "video/webm;codecs=vp8,opus",
-    "video/webm"
-  ];
-  for (const mime of candidates) {
+// Only containers we can name codecs for: a bare "video/mp4" lets Chrome put VP9/Opus
+// inside an .mp4, which Instagram and TikTok reject.
+const RECORDER_MIMES = [
+  "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+  "video/mp4;codecs=avc1.4D401E,mp4a.40.2",
+  "video/webm;codecs=vp9,opus",
+  "video/webm;codecs=vp8,opus",
+  "video/webm"
+];
+
+// isTypeSupported lies on some builds (it says yes for mp4/avc1+aac on Chrome builds
+// without an AAC encoder), so the only honest test is building the recorder.
+function createRecorder(stream, bitrate) {
+  if (typeof MediaRecorder === "undefined") throw new Error("NO_RECORDER");
+  for (const mime of RECORDER_MIMES) {
+    let supported = false;
     try {
-      if (MediaRecorder.isTypeSupported(mime)) return mime;
+      supported = MediaRecorder.isTypeSupported(mime);
     } catch (err) {
-      // ignore
+      supported = false;
+    }
+    if (!supported) continue;
+    try {
+      return new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate });
+    } catch (err) {
+      // claimed support, refused to build: try the next one
     }
   }
-  return "";
+  throw new Error("NO_RECORDER");
 }
 
 export function recorderAvailable() {
-  return typeof MediaRecorder !== "undefined" && typeof HTMLCanvasElement.prototype.captureStream === "function" && !!pickRecorderMime();
+  return (
+    typeof MediaRecorder !== "undefined" &&
+    typeof HTMLCanvasElement.prototype.captureStream === "function" &&
+    RECORDER_MIMES.some((mime) => {
+      try {
+        return MediaRecorder.isTypeSupported(mime);
+      } catch (err) {
+        return false;
+      }
+    })
+  );
 }
 
 // Real-time fallback: paint frames as fast as the clock allows and record the canvas + audio.
 export async function recordFallback(options) {
-  const { canvas, audioBuffer, fps, drawAt, duration, onProgress } = options;
-  const mime = pickRecorderMime();
-  if (!mime) throw new Error("NO_RECORDER");
+  const { canvas, audioBuffer, fps, drawAt, duration, onProgress, bitrate } = options;
 
   const stream = canvas.captureStream(fps);
   const audioContext = new AudioContext();
@@ -187,7 +205,7 @@ export async function recordFallback(options) {
   const audioTrack = destination.stream.getAudioTracks()[0];
   if (audioTrack) stream.addTrack(audioTrack);
 
-  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+  const recorder = createRecorder(stream, bitrate || 6_000_000);
   const chunks = [];
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size) chunks.push(event.data);
@@ -217,6 +235,6 @@ export async function recordFallback(options) {
   stream.getTracks().forEach((track) => track.stop());
   await audioContext.close();
 
-  const type = recorder.mimeType || mime;
+  const type = recorder.mimeType || "video/webm";
   return new Blob(chunks, { type });
 }
