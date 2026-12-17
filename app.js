@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217b";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217b";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217b";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217d";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217d";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217d";
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,6 +27,7 @@ const state = {
   reciter: RECITERS[0].id,
   bg: BACKGROUNDS[0].id,
   image: null,
+  video: null,
   durationMode: "auto",
   fixedSec: 6,
   gap: 0.35,
@@ -203,12 +204,21 @@ async function measureAvOffset(blob, effect) {
       const onFrame = (now, meta) => {
         pctx.drawImage(video, 0, 0, probe.width, probe.height);
         const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
+        // Only the ayah band, and only the highlight's own colour: a moving background is
+        // full of warm colours, and a loose test reads them as lit words.
+        const top = Math.floor(probe.height * 0.22);
+        const bottom = Math.floor(probe.height * 0.8);
         let gold = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          if (r > 70 && r - b > 28 && r >= g && g >= b) gold += 1;
+        for (let y = top; y < bottom; y++) {
+          for (let x = 0; x < probe.width; x++) {
+            const i = (y * probe.width + x) * 4;
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            if (r >= 210 && g >= 150 && g <= 232 && b >= 30 && b <= 130 && r - g >= 18 && g - b >= 55) {
+              gold += 1;
+            }
+          }
         }
         samples.push([meta.mediaTime, gold]);
         if (meta.mediaTime > audioOnset + 1.2 || performance.now() > stopAt) {
@@ -222,10 +232,14 @@ async function measureAvOffset(blob, effect) {
     });
     URL.revokeObjectURL(url);
 
-    const hit = samples.find((entry) => entry[1] > 4);
+    const hit = samples.find((entry) => entry[1] > 12);
     if (!hit) return null;
     const bias = effect === "none" ? 0 : FADE_DETECT_BIAS;
-    return hit[0] - bias - audioOnset;
+    const offset = hit[0] - bias - audioOnset;
+    // A real recorder offset is tens of milliseconds. Anything near half a second means the
+    // detector locked onto the background instead of the text, so it is not used at all.
+    if (!Number.isFinite(offset) || Math.abs(offset) > 0.5) return null;
+    return offset;
   } catch (err) {
     return null;
   }
@@ -265,6 +279,27 @@ function updateAyahPreview() {
   $("stageNote").textContent = `سورة ${state.surah.ar} — ${range}`;
 }
 
+let previewRaf = 0;
+
+function startVideoPreview() {
+  if (previewRaf) return;
+  const step = () => {
+    if (!state.video || !renderer) {
+      previewRaf = 0;
+      return;
+    }
+    renderer.drawAt(0.9);
+    previewRaf = requestAnimationFrame(step);
+  };
+  previewRaf = requestAnimationFrame(step);
+}
+
+function stopVideoPreview() {
+  if (!previewRaf) return;
+  cancelAnimationFrame(previewRaf);
+  previewRaf = 0;
+}
+
 async function renderPreview() {
   const token = ++previewToken;
   const text = currentAyahText();
@@ -276,6 +311,7 @@ async function renderPreview() {
     renderer = createRenderer(canvas, {
       background: state.bg,
       image: state.image,
+      video: state.video ? state.video.el : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -285,6 +321,7 @@ async function renderPreview() {
     renderer.update({
       background: state.bg,
       image: state.image,
+      video: state.video ? state.video.el : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -604,6 +641,7 @@ async function generate() {
     const frameRenderer = createRenderer(canvas, {
       background: state.bg,
       image: state.image,
+      video: state.video ? state.video.el : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: "سورة " + surah.ar,
@@ -628,14 +666,34 @@ async function generate() {
       if (!useRecorder) {
         const out = await encodeMp4({
           canvas, audioBuffer, fps, bitrate, duration: total,
-          drawAt: (t) => frameRenderer.drawAt(t), onProgress: map
+          drawAt: async (t) => {
+            if (state.video) await seekVideo(state.video.el, t);
+            frameRenderer.drawAt(t);
+          },
+          onProgress: map
         });
         return { blob: out, ext: "mp4" };
+      }
+      const clip = state.video ? state.video.el : null;
+      if (clip) {
+        try {
+          clip.currentTime = 0;
+          await clip.play();
+        } catch (err) {
+          // the clip stays on its first frame
+        }
       }
       const out = await recordFallback({
         canvas, audioBuffer, fps, bitrate, duration: total,
         drawAt: (t) => frameRenderer.drawAt(t), onProgress: map
       });
+      if (clip) {
+        try {
+          clip.pause();
+        } catch (err) {
+          // already stopped
+        }
+      }
       return { blob: out, ext: /^video\/mp4/.test(out.type) ? "mp4" : "webm" };
     };
 
@@ -719,6 +777,136 @@ async function generate() {
   }
 }
 
+// A video background is decoded by the browser and drawn frame by frame into the export
+// canvas. In the frame-stepped MP4 path the element is seeked to each output time; in the
+// realtime recorder path it simply plays muted and looped while the canvas is captured.
+async function seekVideo(video, time) {
+  const duration = video.duration;
+  if (!(duration > 0) || video.readyState < 2) return;
+  const target = Math.min(duration - 0.02, Math.max(0, time % duration));
+  if (Math.abs(video.currentTime - target) < 0.002) return;
+  await new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener("seeked", finish);
+      resolve();
+    };
+    video.addEventListener("seeked", finish);
+    setTimeout(finish, 400);
+    try {
+      video.currentTime = target;
+    } catch (err) {
+      finish();
+    }
+  });
+  if (typeof video.requestVideoFrameCallback === "function") {
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      video.requestVideoFrameCallback(finish);
+      setTimeout(finish, 80);
+    });
+  }
+}
+
+function clearVideo() {
+  if (!state.video) return;
+  const video = state.video.el;
+  try {
+    video.pause();
+  } catch (err) {
+    // already stopped
+  }
+  video.removeAttribute("src");
+  video.load();
+  if (state.video.url) URL.revokeObjectURL(state.video.url);
+  if (video.parentNode) video.parentNode.removeChild(video);
+  state.video = null;
+}
+
+async function handleVideo(file) {
+  if (!file) return;
+  const type = String(file.type || "");
+  const looksVideo = type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name || "");
+  if (!looksVideo) {
+    $("bgNote").textContent = "الملف ده مش فيديو. اختار فيديو MP4 أو WebM أو MOV.";
+    return;
+  }
+  if (file.size > 150 * 1024 * 1024) {
+    $("bgNote").textContent = "الفيديو كبير أوي (أكبر من ١٥٠ ميجا). قصّه أو ضغّطه الأول.";
+    return;
+  }
+  const probe = document.createElement("video");
+  if (type && probe.canPlayType && !probe.canPlayType(type) && !/^video\/(mp4|webm|quicktime)$/.test(type)) {
+    $("bgNote").textContent = "المتصفح ده مش قادر يشغّل الصيغة دي. جرب MP4 أو WebM.";
+    return;
+  }
+  $("bgNote").textContent = "بنقرا الفيديو...";
+
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.className = "video-source";
+  video.src = url;
+  video.muted = true;
+  video.defaultMuted = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.setAttribute("playsinline", "");
+  video.setAttribute("muted", "");
+  video.preload = "auto";
+  video.crossOrigin = "anonymous";
+  document.body.appendChild(video);
+
+  const ready = await new Promise((resolve) => {
+    const ok = () => resolve(true);
+    const fail = () => resolve(false);
+    video.addEventListener("loadeddata", ok, { once: true });
+    video.addEventListener("error", fail, { once: true });
+    setTimeout(() => resolve(video.readyState >= 2), 8000);
+  });
+  const duration = Number(video.duration);
+  if (!ready || !video.videoWidth || !(duration > 0) || !Number.isFinite(duration)) {
+    video.removeAttribute("src");
+    video.load();
+    video.remove();
+    URL.revokeObjectURL(url);
+    $("bgNote").textContent = "مش قادر أقرا الفيديو ده. جرب MP4 أو WebM من نوع تاني.";
+    return;
+  }
+
+  // A decoded first frame before anything is drawn, so the export never opens on a green
+  // or black frame.
+  await seekVideo(video, 0);
+
+  if (state.image && state.image.close) state.image.close();
+  state.image = null;
+  clearVideo();
+  state.video = { el: video, url, name: file.name || "فيديو", duration };
+  $("clearImage").hidden = false;
+
+  const size = Math.round(file.size / (1024 * 1024));
+  const notes = [`فيديو من جهازك: ${size} ميجا، ${duration.toFixed(1)} ثانية.`];
+  if (file.size > 30 * 1024 * 1024) notes.push("الفيديو كبير شوية، التصدير هياخد وقت أطول.");
+  if (duration < 2) notes.push("الفيديو قصير أوي، هيتكرر بسرعة.");
+  if (duration > 60) notes.push("الفيديو طويل؛ الأفضل مقطع من ٥ لـ٣٠ ثانية.");
+  notes.push("التصدير مع فيديو بياخد وقت أطول من الصورة، سيب الصفحة مفتوحة.");
+  notes.push("مفيش رفع لأي مكان.");
+  $("bgNote").textContent = notes.join(" ");
+  await renderPreview();
+  try {
+    await video.play();
+  } catch (err) {
+    // a still first frame is fine
+  }
+  startVideoPreview();
+}
+
 async function handleImage(file) {
   if (!file) return;
   if (!String(file.type || "").startsWith("image/")) {
@@ -732,6 +920,7 @@ async function handleImage(file) {
   try {
     const bitmap = await createImageBitmap(file);
     if (state.image && state.image.close) state.image.close();
+    clearVideo();
     state.image = bitmap;
     $("clearImage").hidden = false;
     $("bgNote").textContent = `صورة من جهازك (${bitmap.width}×${bitmap.height}). مفيش رفع لأي مكان.`;
@@ -784,9 +973,15 @@ function wireEvents() {
     handleImage(event.target.files && event.target.files[0]);
     event.target.value = "";
   });
+  $("bgVideo").addEventListener("change", (event) => {
+    handleVideo(event.target.files && event.target.files[0]);
+    event.target.value = "";
+  });
   $("clearImage").addEventListener("click", () => {
     if (state.image && state.image.close) state.image.close();
     state.image = null;
+    stopVideoPreview();
+    clearVideo();
     $("clearImage").hidden = true;
     $("bgNote").textContent = "";
     renderPreview();
