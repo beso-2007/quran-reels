@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218a";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218a";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218a";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218b";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218b";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218b";
 
 const $ = (id) => document.getElementById(id);
 
@@ -288,7 +288,13 @@ function startVideoPreview() {
       previewRaf = 0;
       return;
     }
-    renderer.drawAt(0.9);
+    try {
+      renderer.drawAt(0.9);
+    } catch (err) {
+      window.__previewError = String(err && err.message || err).slice(0, 80);
+      previewRaf = 0;
+      return;
+    }
     previewRaf = requestAnimationFrame(step);
   };
   previewRaf = requestAnimationFrame(step);
@@ -909,7 +915,12 @@ async function handleVideo(file) {
   notes.push("التصدير مع فيديو بياخد وقت أطول من الصورة، سيب الصفحة مفتوحة.");
   notes.push("مفيش رفع لأي مكان.");
   $("bgNote").textContent = notes.join(" ");
-  await renderPreview();
+  try {
+    await renderPreview();
+  } catch (err) {
+    $("bgNote").textContent = `خطأ في المعاينة: ${String(err && err.message || err).slice(0, 80)}`;
+    return;
+  }
   try {
     await video.play();
   } catch (err) {
