@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218b";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218b";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218b";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218c";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218c";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218c";
 
 const $ = (id) => document.getElementById(id);
 
@@ -280,18 +280,23 @@ function updateAyahPreview() {
 }
 
 let previewRaf = 0;
+let previewClock = 0;
 
+// The preview steps the clip by seeking, exactly like the export does. Playback alone is not
+// reliable: a browser that decides the element is not worth painting keeps handing back the
+// same frame, which looked like the video never loaded.
 function startVideoPreview() {
   if (previewRaf) return;
-  const step = () => {
+  const step = async () => {
     if (!state.video || !renderer) {
       previewRaf = 0;
       return;
     }
+    previewClock = (previewClock + 0.1) % Math.max(0.5, state.video.duration || 1);
     try {
+      await seekVideo(state.video.el, previewClock);
       renderer.drawAt(0.9);
     } catch (err) {
-      window.__previewError = String(err && err.message || err).slice(0, 80);
       previewRaf = 0;
       return;
     }
