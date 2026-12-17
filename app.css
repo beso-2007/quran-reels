@@ -360,3 +360,114 @@ button:active, .primary:active { transform: translateY(1px); }
   pointer-events: none;
   z-index: 0;
 }
+
+/* Reciter picker: a searchable list, because the list is long now. */
+.reciter-field { margin-bottom: 12px; }
+
+.field-label {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.reciter-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #0b1220;
+  color: var(--ink);
+  text-align: right;
+}
+
+.reciter-current {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.reciter-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--gold);
+  border: 1px solid rgba(216, 180, 115, 0.35);
+  border-radius: 999px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.reciter-panel {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0b1220;
+  padding: 10px;
+}
+
+.reciter-panel input[type="search"] {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0e1626;
+  color: var(--ink);
+  font-size: 16px;
+  font-family: inherit;
+  min-height: 46px;
+  margin-bottom: 8px;
+}
+
+.reciter-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.reciter-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: right;
+}
+
+.reciter-item + .reciter-item { margin-top: 2px; }
+
+.reciter-item.is-active {
+  border-color: rgba(216, 180, 115, 0.45);
+  background: rgba(216, 180, 115, 0.1);
+}
+
+.reciter-name { flex: 1 1 auto; }
+
+.badge-exact {
+  flex: none;
+  font-size: 11px;
+  color: #0b1220;
+  background: var(--gold);
+  border-radius: 999px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.reciter-empty {
+  margin: 8px 4px 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
