@@ -1,5 +1,5 @@
 import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js";
-import { RECITERS, audioUrl, hasWordTimings, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js";
 import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js";
 
 const $ = (id) => document.getElementById(id);
@@ -328,22 +328,110 @@ function fillSurahSelect() {
 function updateTimingNote() {
   const note = $("timingNote");
   if (!note) return;
+  const head = `التوقيت المضبوط للكلمات متاح لـ ${toArabicDigits(exactReciterCount())} من ${toArabicDigits(RECITERS.length)} قارئ.`;
   note.textContent = hasWordTimings(state.reciter)
-    ? "توقيت الكلمات مضبوط على التلاوة (من بيانات quran.com)."
-    : "القارئ ده مش متاح بتوقيتات كلمات، فالتوقيت محسوب تقديريًا من طول الكلمات.";
+    ? `${head} القارئ ده توقيته مضبوط على التلاوة (من بيانات quran.com).`
+    : `${head} القارئ ده توقيته تقديري من طول الكلمات.`;
 }
 
-function fillReciterSelect() {
-  const select = $("reciter");
+// Arabic-aware search: strip the tashkeel and fold the letter shapes people type either way.
+function foldArabic(text) {
+  return String(text || "")
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+    .replace(/[\u0623\u0625\u0622\u0671]/g, "\u0627")
+    .replace(/\u0649/g, "\u064A")
+    .replace(/\u0629/g, "\u0647")
+    .replace(/[\u0624\u0626]/g, "\u0621")
+    .toLowerCase()
+    .trim();
+}
+
+function selectReciter(id) {
+  state.reciter = id;
+  renderReciterList();
+  updateReciterLabel();
+  updateTimingNote();
+  closeReciterPanel();
+}
+
+function updateReciterLabel() {
+  $("reciterCurrent").textContent = reciterLabel(reciterById(state.reciter));
+}
+
+function renderReciterList() {
+  const list = $("reciterList");
+  const empty = $("reciterEmpty");
+  const query = foldArabic($("reciterSearch").value);
+  list.textContent = "";
+  let shown = 0;
   const fragment = document.createDocumentFragment();
   for (const reciter of RECITERS) {
-    const option = document.createElement("option");
-    option.value = reciter.id;
-    option.textContent = reciter.ar;
-    fragment.appendChild(option);
+    const label = reciterLabel(reciter);
+    if (query && !foldArabic(label).includes(query) && !foldArabic(reciter.id).includes(query)) continue;
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "reciter-item" + (reciter.id === state.reciter ? " is-active" : "");
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", reciter.id === state.reciter ? "true" : "false");
+    const name = document.createElement("span");
+    name.className = "reciter-name";
+    name.textContent = label;
+    button.appendChild(name);
+    if (reciter.timings) {
+      const badge = document.createElement("span");
+      badge.className = "badge-exact";
+      badge.textContent = "توقيت مضبوط";
+      button.appendChild(badge);
+    }
+    button.addEventListener("click", () => selectReciter(reciter.id));
+    item.appendChild(button);
+    fragment.appendChild(item);
+    shown += 1;
   }
-  select.appendChild(fragment);
-  select.value = state.reciter;
+  list.appendChild(fragment);
+  empty.hidden = shown > 0;
+}
+
+function openReciterPanel() {
+  const panel = $("reciterPanel");
+  if (!panel.hidden) return;
+  panel.hidden = false;
+  $("reciterToggle").setAttribute("aria-expanded", "true");
+  $("reciterSearch").value = "";
+  renderReciterList();
+  $("reciterSearch").focus({ preventScroll: true });
+  const active = $("reciterList").querySelector(".is-active");
+  if (active) active.scrollIntoView({ block: "center" });
+}
+
+function closeReciterPanel() {
+  const panel = $("reciterPanel");
+  if (panel.hidden) return;
+  panel.hidden = true;
+  $("reciterToggle").setAttribute("aria-expanded", "false");
+}
+
+function fillReciterPicker() {
+  $("reciterCount").textContent = `${toArabicDigits(RECITERS.length)} قارئ`;
+  updateReciterLabel();
+  renderReciterList();
+  $("reciterToggle").addEventListener("click", () => {
+    if ($("reciterPanel").hidden) openReciterPanel();
+    else closeReciterPanel();
+  });
+  $("reciterSearch").addEventListener("input", renderReciterList);
+  $("reciterPanel").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeReciterPanel();
+      $("reciterToggle").focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if ($("reciterPanel").hidden) return;
+    if (event.target.closest(".reciter-field")) return;
+    closeReciterPanel();
+  });
 }
 
 function fillBackgrounds() {
@@ -688,10 +776,6 @@ function wireEvents() {
       updateAyahPreview();
     }
   });
-  $("reciter").addEventListener("change", (event) => {
-    state.reciter = event.target.value;
-    updateTimingNote();
-  });
   $("tryAudio").addEventListener("click", () => {
     const audio = new Audio(audioUrl(state.reciter, state.surahNum, state.from));
     audio.play().catch(() => setStatus("مش قادر يشغّل الصوت دلوقتي. جرب تاني.", "err"));
@@ -739,7 +823,7 @@ function wireEvents() {
 async function init() {
   $("gapLabel").textContent = toArabicDigits(state.gap.toFixed(2)) + " ث";
   $("fixedLabel").textContent = toArabicDigits(state.fixedSec) + " ث";
-  fillReciterSelect();
+  fillReciterPicker();
   updateTimingNote();
   fillBackgrounds();
   fillPresets();
