@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218f";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218f";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218f";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218g";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218g";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218g";
 
 const $ = (id) => document.getElementById(id);
 
@@ -312,6 +312,7 @@ function startVideoPreview() {
     try {
       await seekVideo(state.video.el, previewClock);
       syncVideoFrame();
+      if (frameCanvas) renderer.update({ video: frameCanvas });
       renderer.drawAt(0.9);
     } catch (err) {
       previewRaf = 0;
