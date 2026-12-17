@@ -47,12 +47,16 @@ function mulberry32(seed) {
 }
 
 export function createRenderer(canvas, config) {
-  const ctx = canvas.getContext("2d", { alpha: false });
+  // A transparent canvas lets the page composite a real <video> underneath the text.
+  const ctx = canvas.getContext("2d", { alpha: Boolean(config && config.transparent) });
   const W = canvas.width;
   const H = canvas.height;
   const cfg = {
     background: "night",
     image: null,
+    video: null,
+    transparent: false,
+    videoBehind: false,
     watermark: "",
     effect: "fade",
     surahName: "",
@@ -155,8 +159,8 @@ export function createRenderer(canvas, config) {
   }
 
   function drawCover(img, zoom, dx) {
-    const iw = img.width || img.naturalWidth;
-    const ih = img.height || img.naturalHeight;
+    const iw = img.videoWidth || img.width || img.naturalWidth;
+    const ih = img.videoHeight || img.height || img.naturalHeight;
     if (!iw || !ih) return;
     const scale = Math.max(W / iw, H / ih) * zoom;
     const dw = iw * scale;
@@ -304,7 +308,25 @@ export function createRenderer(canvas, config) {
   function drawAt(t) {
     const time = Math.max(0, t);
 
-    if (cfg.image) {
+    if (cfg.transparent) ctx.clearRect(0, 0, W, H);
+
+    if (cfg.videoBehind) {
+      // The clip is a real element underneath this canvas: only the scrim goes here.
+      ctx.fillStyle = "rgba(4,7,13,0.54)";
+      ctx.fillRect(0, 0, W, H);
+    } else if (cfg.video) {
+      // A moving background: the frame the caller positioned is drawn straight onto the canvas
+      // that the encoder captures, so the motion ends up in the exported file.
+      const video = cfg.video;
+      if (video.readyState >= 2 && video.videoWidth) {
+        drawCover(video, 1.02, 0);
+      } else {
+        if (!base) buildBase();
+        ctx.drawImage(base, 0, 0);
+      }
+      ctx.fillStyle = "rgba(4,7,13,0.54)";
+      ctx.fillRect(0, 0, W, H);
+    } else if (cfg.image) {
       const p = cfg.duration > 0 ? Math.min(1, time / cfg.duration) : 0;
       const zoom = 1.05 + 0.07 * p;
       const drift = (p - 0.5) * W * 0.03;
