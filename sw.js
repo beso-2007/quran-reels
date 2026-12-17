@@ -1,6 +1,6 @@
 // Service worker: caches the app shell and the recitation audio the user actually uses,
 // so the second visit works offline.
-const SHELL_CACHE = "quran-reels-shell-v11";
+const SHELL_CACHE = "quran-reels-shell-v12";
 const AUDIO_CACHE = "quran-audio-v1";
 
 const SHELL_FILES = [
