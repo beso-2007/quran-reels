@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217d";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217d";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217d";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217e";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217e";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217e";
 
 const $ = (id) => document.getElementById(id);
 
@@ -365,10 +365,14 @@ function fillSurahSelect() {
 function updateTimingNote() {
   const note = $("timingNote");
   if (!note) return;
-  const head = `التوقيت المضبوط للكلمات متاح لـ ${toArabicDigits(exactReciterCount())} من ${toArabicDigits(RECITERS.length)} قارئ.`;
-  note.textContent = hasWordTimings(state.reciter)
-    ? `${head} القارئ ده توقيته مضبوط على التلاوة (من بيانات quran.com).`
-    : `${head} القارئ ده توقيته تقديري من طول الكلمات.`;
+  const kind = timingKind(state.reciter);
+  const head = `توقيت الكلمات: ${toArabicDigits(exactReciterCount())} قارئ مضبوط من quran.com، و${toArabicDigits(alignedReciterCount())} قارئ بمحاذاة تلقائية، والباقي تقديري.`;
+  note.textContent =
+    kind === "exact"
+      ? `${head} القارئ ده توقيته مضبوط على التلاوة.`
+      : kind === "aligned"
+      ? `${head} القارئ ده توقيته من محاذاة الكلام مع نص الآية (أقل دقة من quran.com).`
+      : `${head} القارئ ده توقيته تقديري من طول الكلمات.`;
 }
 
 // Arabic-aware search: strip the tashkeel and fold the letter shapes people type either way.
@@ -415,10 +419,11 @@ function renderReciterList() {
     name.className = "reciter-name";
     name.textContent = label;
     button.appendChild(name);
-    if (reciter.timings) {
+    const kind = timingKind(reciter.id);
+    if (kind !== "estimated") {
       const badge = document.createElement("span");
-      badge.className = "badge-exact";
-      badge.textContent = "توقيت مضبوط";
+      badge.className = kind === "exact" ? "badge-exact" : "badge-aligned";
+      badge.textContent = kind === "exact" ? "توقيت مضبوط" : "محاذاة تلقائية";
       button.appendChild(badge);
     }
     button.addEventListener("click", () => selectReciter(reciter.id));
@@ -604,7 +609,8 @@ async function generate() {
       const dur = LEAD_IN + audio.duration + tail;
       const verse = timings ? timings.get(`${state.surahNum}:${ayahs[i].n}`) : null;
       const head = leadingSilence(audio);
-      const exact = verseWordTimings(ayahs[i].text, verse, audioStart, audio.duration, head);
+      const lead = verse && verse.fileRelative ? 0 : head;
+      const exact = verseWordTimings(ayahs[i].text, verse, audioStart, audio.duration, lead);
       if (exact) exactAyahs += 1;
       segments.push({
         start: cursor,
