@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218c";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218c";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218c";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218d";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218d";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218d";
 
 const $ = (id) => document.getElementById(id);
 
@@ -926,10 +926,12 @@ async function handleVideo(file) {
     $("bgNote").textContent = `خطأ في المعاينة: ${String(err && err.message || err).slice(0, 80)}`;
     return;
   }
+  // The preview drives the clip itself by seeking, so it does not wait on play(): a play()
+  // promise that never settles was leaving the preview frozen on the first frame.
   try {
-    await video.play();
+    video.pause();
   } catch (err) {
-    // a still first frame is fine
+    // already paused
   }
   startVideoPreview();
 }
