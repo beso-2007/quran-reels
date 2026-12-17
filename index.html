@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261217f">
+<link rel="stylesheet" href="app.css?v=20261218a">
 </head>
 <body>
 <header class="top">
@@ -79,6 +79,10 @@
           فيديو من جهازك
           <input id="bgVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*">
         </label>
+      </div>
+      <div class="video-chip" id="videoChip" hidden>
+        <span class="video-chip-label">الفيديو المختار</span>
+        <div class="video-slot" id="videoSlot"></div>
       </div>
       <div class="upload-row">
         <button type="button" class="ghost" id="clearImage" hidden>شيل الخلفية</button>
@@ -158,7 +162,7 @@
   </div>
 </main>
 
-<script src="boot.js?v=20261217f"></script>
-<script type="module" src="app.js?v=20261217f"></script>
+<script src="boot.js?v=20261218a"></script>
+<script type="module" src="app.js?v=20261218a"></script>
 </body>
 </html>
