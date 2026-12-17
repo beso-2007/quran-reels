@@ -47,6 +47,24 @@ export const WORD_TIMING_IDS = {
   "Mohammad_al_Tablaway_128kbps": 11,
 };
 
+// The per-verse audio the word timings were measured on. Same recordings as everyayah for
+// most of these, but served by quran.com, so the segments line up by construction.
+const QURAN_AUDIO_BASE = "https://verses.quran.com/";
+const QURAN_AUDIO_PATHS = {
+  "Abdul_Basit_Mujawwad_128kbps": "AbdulBaset/Mujawwad/mp3/",
+  "Abdul_Basit_Murattal_192kbps": "AbdulBaset/Murattal/mp3/",
+  "Abdurrahmaan_As-Sudais_192kbps": "Sudais/mp3/",
+  "Abu_Bakr_Ash-Shaatree_128kbps": "Shatri/mp3/",
+  "Hani_Rifai_192kbps": "Rifai/mp3/",
+  "Husary_128kbps": "https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/",
+  "Alafasy_128kbps": "Alafasy/mp3/",
+  "Minshawy_Mujawwad_192kbps": "Minshawi/Mujawwad/mp3/",
+  "Minshawy_Murattal_128kbps": "Minshawi/Murattal/mp3/",
+  "Saood_ash-Shuraym_128kbps": "Shuraym/mp3/",
+  "Mohammad_al_Tablaway_128kbps": "https://mirrors.quranicaudio.com/everyayah/Mohammad_al_Tablaway_128kbps/",
+  "Husary_Muallim_128kbps": "https://mirrors.quranicaudio.com/everyayah/Husary_Muallim_128kbps/"
+};
+
 export function hasWordTimings(reciterId) {
   return Boolean(WORD_TIMING_IDS[reciterId]);
 }
@@ -97,6 +115,11 @@ function pad3(n) {
 }
 
 export function audioUrl(reciterId, surah, ayah) {
+  const path = QURAN_AUDIO_PATHS[reciterId];
+  if (path) {
+    const base = path.startsWith("http") ? path : QURAN_AUDIO_BASE + path;
+    return `${base}${pad3(surah)}${pad3(ayah)}.mp3`;
+  }
   return `${AUDIO_BASE}${reciterId}/${pad3(surah)}${pad3(ayah)}.mp3`;
 }
 
