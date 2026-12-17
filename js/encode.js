@@ -2,7 +2,7 @@
 // Primary path: WebCodecs (H.264 + AAC) muxed into MP4 with mp4-muxer (MIT, vendored).
 // Fallback path: MediaRecorder, for browsers without WebCodecs audio+video encoding.
 
-import { Muxer, ArrayBufferTarget } from "../vendor/mp4-muxer.mjs";
+import { Muxer, ArrayBufferTarget } from "../vendor/mp4-muxer.mjs?v=20261217b";
 
 const VIDEO_CODECS = ["avc1.640028", "avc1.4D0028", "avc1.420028", "avc1.64002A", "avc1.42001F"];
 
@@ -50,7 +50,7 @@ export async function buildAudioTimeline(segments, sampleRate = 48000) {
     const source = offline.createBufferSource();
     source.buffer = seg.buffer;
     source.connect(offline.destination);
-    source.start(seg.start);
+    source.start(seg.audioStart === undefined ? seg.start : seg.audioStart);
   }
   return offline.startRendering();
 }
