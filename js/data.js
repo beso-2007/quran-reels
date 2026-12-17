@@ -1,72 +1,78 @@
 // Static data + loaders. Everything is fetched from this app's own origin.
 
+// Every reciter below was checked to serve per-ayah mp3s for all 114 surahs from a host that
+// sends CORS headers, so nothing in this list can fail at generation time.
+//   src "quran"    -> quran.com's own per-verse file, the recording its word timings were
+//                     measured on, so `timings` (its recitation id) lines up exactly.
+//   src "everyayah"-> everyayah.com; no word timings exist, so the highlight is estimated
+//                     from word length.
 export const RECITERS = [
-  { id: "Minshawy_Murattal_128kbps", ar: "محمد صديق المنشاوي (مرتل)" },
-  { id: "Minshawy_Mujawwad_192kbps", ar: "محمد صديق المنشاوي (مجود)" },
-  { id: "Abdul_Basit_Murattal_192kbps", ar: "عبد الباسط عبد الصمد (مرتل)" },
-  { id: "Abdul_Basit_Mujawwad_128kbps", ar: "عبد الباسط عبد الصمد (مجود)" },
-  { id: "Yasser_Ad-Dussary_128kbps", ar: "ياسر الدوسري" },
-  { id: "Husary_128kbps", ar: "محمود خليل الحصري" },
-  { id: "Husary_Muallim_128kbps", ar: "الحصري (المعلّم)" },
-  { id: "Abdurrahmaan_As-Sudais_192kbps", ar: "عبد الرحمن السديس" },
-  { id: "Saood_ash-Shuraym_128kbps", ar: "سعود الشريم" },
-  { id: "MaherAlMuaiqly128kbps", ar: "ماهر المعيقلي" },
-  { id: "Alafasy_128kbps", ar: "مشاري العفاسي" },
-  { id: "Muhammad_Ayyoub_128kbps", ar: "محمد أيوب" },
-  { id: "Hudhaify_128kbps", ar: "علي الحذيفي" },
-  { id: "Abu_Bakr_Ash-Shaatree_128kbps", ar: "أبو بكر الشاطري" },
-  { id: "Nasser_Alqatami_128kbps", ar: "ناصر القطامي" },
-  { id: "Hani_Rifai_192kbps", ar: "هاني الرفاعي" },
-  { id: "Mohammad_al_Tablaway_128kbps", ar: "محمد الطبلاوي" },
-  { id: "Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net", ar: "أحمد العجمي" },
-  { id: "Salaah_AbdulRahman_Bukhatir_128kbps", ar: "صلاح بخاطر" },
-  { id: "Muhammad_Jibreel_128kbps", ar: "محمد جبريل" },
-  { id: "Abdullaah_3awwaad_Al-Juhaynee_128kbps", ar: "عبد الله الجهني" },
-  { id: "Ghamadi_40kbps", ar: "سعد الغامدي" },
-  { id: "Ali_Jaber_64kbps", ar: "علي جابر" },
-  { id: "Ayman_Sowaid_64kbps", ar: "أيمن سويد (تعليم)" },
-  { id: "Fares_Abbad_64kbps", ar: "فارس عباد" }
+  { id: "Abdul_Basit_Mujawwad_128kbps", ar: "عبد الباسط عبد الصمد", style: "مجود", src: "quran", path: "AbdulBaset/Mujawwad/mp3/", timings: 1 },
+  { id: "Abdul_Basit_Murattal_192kbps", ar: "عبد الباسط عبد الصمد", style: "مرتل", src: "quran", path: "AbdulBaset/Murattal/mp3/", timings: 2 },
+  { id: "Abdullaah_3awwaad_Al-Juhaynee_128kbps", ar: "عبد الله عواد الجهني", src: "ea" },
+  { id: "Abdullah_Basfar_192kbps", ar: "عبد الله بصفر", src: "ea" },
+  { id: "Abdullah_Matroud_128kbps", ar: "عبد الله المطرود", src: "ea" },
+  { id: "Abdurrahmaan_As-Sudais_192kbps", ar: "عبد الرحمن السديس", src: "quran", path: "Sudais/mp3/", timings: 3 },
+  { id: "Abu_Bakr_Ash-Shaatree_128kbps", ar: "أبو بكر الشاطري", src: "quran", path: "Shatri/mp3/", timings: 4 },
+  { id: "Ahmed_Neana_128kbps", ar: "أحمد نعينع", src: "ea" },
+  { id: "Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net", ar: "أحمد بن علي العجمي", src: "ea" },
+  { id: "Akram_AlAlaqimy_128kbps", ar: "أكرم العلاقمي", src: "ea" },
+  { id: "Alafasy_128kbps", ar: "مشاري راشد العفاسي", src: "quran", path: "Alafasy/mp3/", timings: 7 },
+  { id: "Ali_Hajjaj_AlSuesy_128kbps", ar: "علي حجاج السويسي", src: "ea" },
+  { id: "Ali_Jaber_64kbps", ar: "علي جابر", src: "ea" },
+  { id: "Ayman_Sowaid_64kbps", ar: "أيمن سويد", style: "تعليم", src: "ea" },
+  { id: "Fares_Abbad_64kbps", ar: "فارس عباد", src: "ea" },
+  { id: "Ghamadi_40kbps", ar: "سعد الغامدي", src: "ea" },
+  { id: "Hani_Rifai_192kbps", ar: "هاني الرفاعي", src: "quran", path: "Rifai/mp3/", timings: 5 },
+  { id: "Hudhaify_128kbps", ar: "علي الحذيفي", src: "ea" },
+  { id: "Husary_128kbps", ar: "محمود خليل الحصري", style: "مرتل", src: "quran", path: "https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/", timings: 6 },
+  { id: "Husary_128kbps_Mujawwad", ar: "محمود خليل الحصري", style: "مجود", src: "ea" },
+  { id: "Husary_Muallim_128kbps", ar: "محمود خليل الحصري", style: "معلم", src: "quran", path: "https://mirrors.quranicaudio.com/everyayah/Husary_Muallim_128kbps/", timings: 12 },
+  { id: "Ibrahim_Akhdar_32kbps", ar: "إبراهيم الأخضر", src: "ea" },
+  { id: "Karim_Mansoori_40kbps", ar: "كريم منصوري", src: "ea" },
+  { id: "Khaalid_Abdullaah_al-Qahtaanee_192kbps", ar: "خالد القحطاني", src: "ea" },
+  { id: "MaherAlMuaiqly128kbps", ar: "ماهر المعيقلي", src: "ea" },
+  { id: "Minshawy_Mujawwad_192kbps", ar: "محمد صديق المنشاوي", style: "مجود", src: "quran", path: "Minshawi/Mujawwad/mp3/", timings: 8 },
+  { id: "Minshawy_Murattal_128kbps", ar: "محمد صديق المنشاوي", style: "مرتل", src: "quran", path: "Minshawi/Murattal/mp3/", timings: 9 },
+  { id: "Minshawy_Teacher_128kbps", ar: "محمد صديق المنشاوي", style: "معلم", src: "ea" },
+  { id: "Mohammad_al_Tablaway_128kbps", ar: "محمد الطبلاوي", src: "quran", path: "https://mirrors.quranicaudio.com/everyayah/Mohammad_al_Tablaway_128kbps/", timings: 11 },
+  { id: "Muhammad_AbdulKareem_128kbps", ar: "محمد عبد الكريم", src: "ea" },
+  { id: "Muhammad_Ayyoub_128kbps", ar: "محمد أيوب", src: "ea" },
+  { id: "Muhammad_Jibreel_128kbps", ar: "محمد جبريل", src: "ea" },
+  { id: "Muhsin_Al_Qasim_192kbps", ar: "محسن القاسم", src: "ea" },
+  { id: "Nabil_Rifa3i_48kbps", ar: "نبيل الرفاعي", src: "ea" },
+  { id: "Nasser_Alqatami_128kbps", ar: "ناصر القطامي", src: "ea" },
+  { id: "Parhizgar_48kbps", ar: "شهريار پرهیزگار", src: "ea" },
+  { id: "Sahl_Yassin_128kbps", ar: "سهل ياسين", src: "ea" },
+  { id: "Salaah_AbdulRahman_Bukhatir_128kbps", ar: "صلاح بو خاطر", src: "ea" },
+  { id: "Salah_Al_Budair_128kbps", ar: "صلاح البدير", src: "ea" },
+  { id: "Saood_ash-Shuraym_128kbps", ar: "سعود الشريم", src: "quran", path: "Shuraym/mp3/", timings: 10 },
+  { id: "Yaser_Salamah_128kbps", ar: "ياسر سلامة", src: "ea" },
+  { id: "Yasser_Ad-Dussary_128kbps", ar: "ياسر الدوسري", src: "ea" },
+  { id: "aziz_alili_128kbps", ar: "عزيز عليلي", src: "ea" },
+  { id: "khalefa_al_tunaiji_64kbps", ar: "خليفة الطنيجي", src: "ea" },
+  { id: "mahmoud_ali_al_banna_32kbps", ar: "محمود علي البنا", src: "ea" },
 ];
 
-const AUDIO_BASE = "https://everyayah.com/data/";
+const BY_ID = new Map(RECITERS.map((reciter) => [reciter.id, reciter]));
 
-// Reciters that exist on quran.com's word-timing API (recitation id). The audio still comes
-// from everyayah; only the word boundaries come from here.
-export const WORD_TIMING_IDS = {
-  "Minshawy_Murattal_128kbps": 9,
-  "Minshawy_Mujawwad_192kbps": 8,
-  "Abdul_Basit_Murattal_192kbps": 2,
-  "Abdul_Basit_Mujawwad_128kbps": 1,
-  "Husary_128kbps": 6,
-  "Husary_Muallim_128kbps": 12,
-  "Abdurrahmaan_As-Sudais_192kbps": 3,
-  "Saood_ash-Shuraym_128kbps": 10,
-  "Alafasy_128kbps": 7,
-  "Abu_Bakr_Ash-Shaatree_128kbps": 4,
-  "Hani_Rifai_192kbps": 5,
-  "Mohammad_al_Tablaway_128kbps": 11,
-};
-
-// The per-verse audio the word timings were measured on. Same recordings as everyayah for
-// most of these, but served by quran.com, so the segments line up by construction.
 const QURAN_AUDIO_BASE = "https://verses.quran.com/";
-const QURAN_AUDIO_PATHS = {
-  "Abdul_Basit_Mujawwad_128kbps": "AbdulBaset/Mujawwad/mp3/",
-  "Abdul_Basit_Murattal_192kbps": "AbdulBaset/Murattal/mp3/",
-  "Abdurrahmaan_As-Sudais_192kbps": "Sudais/mp3/",
-  "Abu_Bakr_Ash-Shaatree_128kbps": "Shatri/mp3/",
-  "Hani_Rifai_192kbps": "Rifai/mp3/",
-  "Husary_128kbps": "https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/",
-  "Alafasy_128kbps": "Alafasy/mp3/",
-  "Minshawy_Mujawwad_192kbps": "Minshawi/Mujawwad/mp3/",
-  "Minshawy_Murattal_128kbps": "Minshawi/Murattal/mp3/",
-  "Saood_ash-Shuraym_128kbps": "Shuraym/mp3/",
-  "Mohammad_al_Tablaway_128kbps": "https://mirrors.quranicaudio.com/everyayah/Mohammad_al_Tablaway_128kbps/",
-  "Husary_Muallim_128kbps": "https://mirrors.quranicaudio.com/everyayah/Husary_Muallim_128kbps/"
-};
+const EVERYAYAH_BASE = "https://everyayah.com/data/";
+
+export function reciterById(reciterId) {
+  return BY_ID.get(reciterId) || RECITERS[0];
+}
+
+export function reciterLabel(reciter) {
+  return reciter.style ? `${reciter.ar} (${reciter.style})` : reciter.ar;
+}
 
 export function hasWordTimings(reciterId) {
-  return Boolean(WORD_TIMING_IDS[reciterId]);
+  return Boolean(reciterById(reciterId).timings);
+}
+
+export function exactReciterCount() {
+  return RECITERS.filter((reciter) => reciter.timings).length;
 }
 
 const TIMINGS_BASE = "https://api.qurancdn.com/api/qdc/audio/reciters/";
@@ -74,7 +80,7 @@ const timingsCache = new Map();
 
 // Word-level timings for one surah: verse_key -> { from, to, segments: [[wordIndex, startMs, endMs], ...] }
 export async function loadVerseTimings(surah, reciterId) {
-  const id = WORD_TIMING_IDS[reciterId];
+  const id = reciterById(reciterId).timings;
   if (!id) return null;
   const key = id + ":" + surah;
   if (timingsCache.has(key)) return timingsCache.get(key);
@@ -115,12 +121,13 @@ function pad3(n) {
 }
 
 export function audioUrl(reciterId, surah, ayah) {
-  const path = QURAN_AUDIO_PATHS[reciterId];
-  if (path) {
-    const base = path.startsWith("http") ? path : QURAN_AUDIO_BASE + path;
-    return `${base}${pad3(surah)}${pad3(ayah)}.mp3`;
+  const reciter = reciterById(reciterId);
+  const file = `${pad3(surah)}${pad3(ayah)}.mp3`;
+  if (reciter.src === "quran") {
+    const base = reciter.path.startsWith("http") ? reciter.path : QURAN_AUDIO_BASE + reciter.path;
+    return base + file;
   }
-  return `${AUDIO_BASE}${reciterId}/${pad3(surah)}${pad3(ayah)}.mp3`;
+  return `${EVERYAYAH_BASE}${encodeURIComponent(reciter.id)}/${file}`;
 }
 
 let indexPromise = null;
