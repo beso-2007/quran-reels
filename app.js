@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218d";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218d";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218d";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218e";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218e";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218e";
 
 const $ = (id) => document.getElementById(id);
 
@@ -281,6 +281,22 @@ function updateAyahPreview() {
 
 let previewRaf = 0;
 let previewClock = 0;
+let frameCanvas = null;
+
+// The clip is copied into a canvas first: drawing the <video> element straight into the
+// preview canvas kept handing back one stale frame, while the same copy into a scratch
+// canvas always reflects the current frame.
+function syncVideoFrame() {
+  const video = state.video && state.video.el;
+  if (!video || video.readyState < 2 || !video.videoWidth) return;
+  if (!frameCanvas) {
+    frameCanvas = document.createElement("canvas");
+    frameCanvas.width = Math.min(1080, video.videoWidth);
+    frameCanvas.height = Math.round((frameCanvas.width / video.videoWidth) * video.videoHeight);
+  }
+  const ctx = frameCanvas.getContext("2d", { alpha: false });
+  ctx.drawImage(video, 0, 0, frameCanvas.width, frameCanvas.height);
+}
 
 // The preview steps the clip by seeking, exactly like the export does. Playback alone is not
 // reliable: a browser that decides the element is not worth painting keeps handing back the
@@ -295,6 +311,7 @@ function startVideoPreview() {
     previewClock = (previewClock + 0.1) % Math.max(0.5, state.video.duration || 1);
     try {
       await seekVideo(state.video.el, previewClock);
+      syncVideoFrame();
       renderer.drawAt(0.9);
     } catch (err) {
       previewRaf = 0;
@@ -322,7 +339,7 @@ async function renderPreview() {
     renderer = createRenderer(canvas, {
       background: state.bg,
       image: state.image,
-      video: state.video ? state.video.el : null,
+      video: state.video ? (frameCanvas || state.video.el) : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -332,7 +349,7 @@ async function renderPreview() {
     renderer.update({
       background: state.bg,
       image: state.image,
-      video: state.video ? state.video.el : null,
+      video: state.video ? (frameCanvas || state.video.el) : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -658,7 +675,7 @@ async function generate() {
     const frameRenderer = createRenderer(canvas, {
       background: state.bg,
       image: state.image,
-      video: state.video ? state.video.el : null,
+      video: state.video ? (frameCanvas || state.video.el) : null,
       watermark: state.watermark,
       effect: state.effect,
       surahName: "سورة " + surah.ar,
@@ -684,7 +701,10 @@ async function generate() {
         const out = await encodeMp4({
           canvas, audioBuffer, fps, bitrate, duration: total,
           drawAt: async (t) => {
-            if (state.video) await seekVideo(state.video.el, t);
+            if (state.video) {
+              await seekVideo(state.video.el, t);
+              syncVideoFrame();
+            }
             frameRenderer.drawAt(t);
           },
           onProgress: map
@@ -702,7 +722,11 @@ async function generate() {
       }
       const out = await recordFallback({
         canvas, audioBuffer, fps, bitrate, duration: total,
-        drawAt: (t) => frameRenderer.drawAt(t), onProgress: map
+        drawAt: (t) => {
+          if (state.video) syncVideoFrame();
+          frameRenderer.drawAt(t);
+        },
+        onProgress: map
       });
       if (clip) {
         try {
@@ -846,6 +870,7 @@ function clearVideo() {
   if (video.parentNode) video.parentNode.removeChild(video);
   const chip = $("videoChip");
   if (chip) chip.hidden = true;
+  frameCanvas = null;
   state.video = null;
 }
 
