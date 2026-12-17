@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218e";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218e";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218e";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218f";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218f";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218f";
 
 const $ = (id) => document.getElementById(id);
 
@@ -935,6 +935,8 @@ async function handleVideo(file) {
   state.image = null;
   clearVideo();
   state.video = { el: video, url, name: file.name || "فيديو", duration };
+  frameCanvas = null;
+  syncVideoFrame();
   $("clearImage").hidden = false;
 
   const size = Math.round(file.size / (1024 * 1024));
