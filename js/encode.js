@@ -2,7 +2,7 @@
 // Primary path: WebCodecs (H.264 + AAC) muxed into MP4 with mp4-muxer (MIT, vendored).
 // Fallback path: MediaRecorder, for browsers without WebCodecs audio+video encoding.
 
-import { Muxer, ArrayBufferTarget } from "../vendor/mp4-muxer.mjs?v=20261217b";
+import { Muxer, ArrayBufferTarget } from "../vendor/mp4-muxer.mjs?v=20261217d";
 
 const VIDEO_CODECS = ["avc1.640028", "avc1.4D0028", "avc1.420028", "avc1.64002A", "avc1.42001F"];
 
@@ -131,7 +131,7 @@ export async function encodeMp4(options) {
   for (let i = 0; i < totalFrames; i++) {
     if (failure) throw failure;
     const time = i / fps;
-    drawAt(time);
+    await drawAt(time);
     const frame = new VideoFrame(canvas, { timestamp: Math.round(time * 1e6), duration: frameDuration });
     videoEncoder.encode(frame, { keyFrame: i % keyEvery === 0 });
     frame.close();
