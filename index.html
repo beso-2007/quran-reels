@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261218g">
+<link rel="stylesheet" href="app.css?v=20261219a">
 </head>
 <body>
 <header class="top">
@@ -25,6 +25,7 @@
 <main>
   <aside class="stage-wrap">
     <div class="stage">
+      <video id="stageVideo" class="stage-video" muted loop playsinline preload="auto" aria-hidden="true"></video>
       <canvas id="preview" width="270" height="480" aria-label="معاينة الفيديو"></canvas>
     </div>
     <p class="stage-note" id="stageNote">معاينة سريعة للآية اللي مختارها</p>
@@ -80,10 +81,7 @@
           <input id="bgVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*">
         </label>
       </div>
-      <div class="video-chip" id="videoChip" hidden>
-        <span class="video-chip-label">الفيديو المختار</span>
-        <div class="video-slot" id="videoSlot"></div>
-      </div>
+      <p class="video-chip" id="videoChip" hidden></p>
       <div class="upload-row">
         <button type="button" class="ghost" id="clearImage" hidden>شيل الخلفية</button>
       </div>
@@ -162,7 +160,7 @@
   </div>
 </main>
 
-<script src="boot.js?v=20261218g"></script>
-<script type="module" src="app.js?v=20261218g"></script>
+<script src="boot.js?v=20261219a"></script>
+<script type="module" src="app.js?v=20261219a"></script>
 </body>
 </html>
