@@ -91,6 +91,7 @@ main {
 .stage-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 .stage {
+  position: relative;
   width: min(240px, 62vw);
   border-radius: 18px;
   overflow: hidden;
@@ -99,7 +100,20 @@ main {
   box-shadow: 0 24px 60px -30px #000;
 }
 
-.stage canvas { display: block; width: 100%; height: auto; }
+.stage canvas { display: block; width: 100%; height: auto; position: relative; z-index: 1; }
+
+/* The chosen clip, composited by the browser behind the transparent text canvas. */
+.stage-video {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.stage-video.is-on { display: block; }
 
 .stage-note { margin: 0; color: var(--muted); font-size: 12px; text-align: center; }
 
@@ -472,25 +486,16 @@ button:active, .primary:active { transform: translateY(1px); }
   color: var(--muted);
 }
 
-/* The uploaded clip is decoded for the canvas only. It has to keep a real on-screen size:
-   a 2px or off-screen video is treated as invisible by the browser and never presents a new
-   frame, so every draw pulled the same first frame and the background looked frozen. */
-.video-source {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  background: #0b1220;
-}
-
-/* A visible thumbnail: the browser only keeps presenting frames for a clip it can see, so the
-   chosen video is shown here and the canvas draws from it. */
+/* One line naming the chosen clip. The clip itself plays in .stage-video behind the canvas. */
 .video-chip {
   margin: 10px 0 4px;
-  padding: 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #0b1220;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .video-chip-label {
@@ -500,7 +505,7 @@ button:active, .primary:active { transform: translateY(1px); }
   margin-bottom: 8px;
 }
 
-.video-slot { width: 100%; max-width: 260px; }
+
 
 .badge-aligned {
   flex: none;
