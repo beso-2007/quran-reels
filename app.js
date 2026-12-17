@@ -123,6 +123,83 @@ function verseWordTimings(text, verse, audioStart, audioDuration, leadSilence) {
   return marks;
 }
 
+
+// How far the picture leads or lags the sound inside an exported file: find the first audible
+// sample, then the first frame where a word is lit. Positive means the highlight is early.
+const FADE_DETECT_BIAS = 0.105; // a lit word becomes visible ~105 ms into the 350 ms fade-in
+
+async function measureAvOffset(blob, effect) {
+  try {
+    const audioContext = new AudioContext();
+    const bytes = await blob.arrayBuffer();
+    const audio = await audioContext.decodeAudioData(bytes.slice(0));
+    await audioContext.close();
+    const channel = audio.getChannelData(0);
+    const limit = Math.min(channel.length, Math.floor(audio.sampleRate * 4));
+    let audioOnset = null;
+    for (let i = 0; i < limit; i++) {
+      if (Math.abs(channel[i]) > 0.02) {
+        audioOnset = i / audio.sampleRate;
+        break;
+      }
+    }
+    if (audioOnset === null) return null;
+
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.src = url;
+    await new Promise((resolve) => {
+      video.onloadeddata = resolve;
+      video.onerror = resolve;
+      setTimeout(resolve, 5000);
+    });
+    const probe = document.createElement("canvas");
+    probe.width = 180;
+    probe.height = 320;
+    const pctx = probe.getContext("2d", { willReadFrequently: true });
+
+    let videoOnset = null;
+    const start = Math.max(0, audioOnset - 0.6);
+    const end = audioOnset + 1.2;
+    for (let t = start; t <= end; t += 0.04) {
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+        video.addEventListener("seeked", finish, { once: true });
+        video.currentTime = t;
+        setTimeout(finish, 600);
+      });
+      pctx.drawImage(video, 0, 0, probe.width, probe.height);
+      const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
+      let gold = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        if (r > 70 && r - b > 28 && r >= g && g >= b) gold += 1;
+      }
+      if (gold > 4) {
+        videoOnset = t;
+        break;
+      }
+    }
+    URL.revokeObjectURL(url);
+    if (videoOnset === null) return null;
+    const bias = effect === "none" ? 0 : FADE_DETECT_BIAS;
+    return videoOnset - bias - audioOnset;
+  } catch (err) {
+    return null;
+  }
+}
+
 async function ensureFont() {
   if (!document.fonts || !document.fonts.load) return;
   try {
@@ -416,36 +493,53 @@ async function generate() {
     });
 
     const support = await canEncodeMp4(width, height, fps, bitrate);
-    let blob;
-    let ext;
+    const useRecorder = !support.ok;
+    if (useRecorder && !recorderAvailable()) throw new Error("NO_RECORDER");
 
-    if (support.ok) {
+    const shifted = (shift) =>
+      segments.map((seg) => ({
+        ...seg,
+        words: seg.words.map((w) => ({ start: w.start + shift, end: w.end + shift }))
+      }));
+
+    const runEncode = async (shift, from, to) => {
+      frameRenderer.update({ segments: shifted(shift) });
+      const map = (p) => setProgress(from + (to - from) * p);
       setStatus("بنعمل الفيديو... سيب الصفحة مفتوحة");
-      blob = await encodeMp4({
-        canvas,
-        audioBuffer,
-        fps,
-        bitrate,
-        duration: total,
-        drawAt: (t) => frameRenderer.drawAt(t),
-        onProgress: (p) => setProgress(0.26 + 0.74 * p)
+      if (!useRecorder) {
+        const out = await encodeMp4({
+          canvas, audioBuffer, fps, bitrate, duration: total,
+          drawAt: (t) => frameRenderer.drawAt(t), onProgress: map
+        });
+        return { blob: out, ext: "mp4" };
+      }
+      const out = await recordFallback({
+        canvas, audioBuffer, fps, bitrate, duration: total,
+        drawAt: (t) => frameRenderer.drawAt(t), onProgress: map
       });
-      ext = "mp4";
-    } else if (recorderAvailable()) {
-      setStatus("المتصفح ده مش بيدعم MP4 مباشرة، بنسجّل الفيديو بطريقة بديلة... سيب الصفحة مفتوحة");
-      blob = await recordFallback({
-        canvas,
-        audioBuffer,
-        fps,
-        bitrate,
-        duration: total,
-        drawAt: (t) => frameRenderer.drawAt(t),
-        onProgress: (p) => setProgress(0.26 + 0.74 * p)
-      });
-      ext = /^video\/mp4/.test(blob.type) ? "mp4" : "webm";
-    } else {
-      throw new Error("NO_RECORDER");
+      return { blob: out, ext: /^video\/mp4/.test(out.type) ? "mp4" : "webm" };
+    };
+
+    let output = await runEncode(0, 0.26, 0.62);
+    state.avOffset = null;
+
+    // The realtime recorder can put its audio track slightly off its video track. Measure the
+    // exported file and, if the highlight is more than 80 ms out, encode once more corrected.
+    if (useRecorder) {
+      setStatus("بأتأكد إن التلوين ماشي مع الصوت...");
+      const measured = await measureAvOffset(output.blob, state.effect);
+      if (measured !== null && Math.abs(measured) > 0.08) {
+        setStatus("التلوين كان مش مظبوط مع الصوت، بظبطه وأعيد التصدير...");
+        output = await runEncode(measured, 0.62, 0.96);
+        const after = await measureAvOffset(output.blob, state.effect);
+        state.avOffset = after === null ? measured : after;
+      } else {
+        state.avOffset = measured;
+      }
     }
+
+    const blob = output.blob;
+    const ext = output.ext;
 
     if (!blob || !blob.size) throw new Error("الفيديو طلع فاضي. جرب تاني.");
 
@@ -483,9 +577,13 @@ async function generate() {
         : state.timingSource === "mixed"
         ? "بعض الآيات بتوقيت مضبوط والباقي تقديري."
         : "توقيت الكلمات تقديري للقارئ ده.";
+    const syncLine =
+      state.avOffset === null || state.avOffset === undefined
+        ? ""
+        : ` التزامن مقيس: ${state.avOffset > 0 ? "التلوين متأخر" : "التلوين متقدم"} ${Math.round(Math.abs(state.avOffset) * 1000)} مللي ثانية.`;
     $("resultNote").textContent =
       ext === "mp4"
-        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}. ${timingLine}`
+        ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}. ${timingLine}${syncLine}`
         : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
 
     canvas.remove();
