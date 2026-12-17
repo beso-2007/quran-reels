@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217f";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217f";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217f";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218a";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218a";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218a";
 
 const $ = (id) => document.getElementById(id);
 
@@ -833,6 +833,8 @@ function clearVideo() {
   video.load();
   if (state.video.url) URL.revokeObjectURL(state.video.url);
   if (video.parentNode) video.parentNode.removeChild(video);
+  const chip = $("videoChip");
+  if (chip) chip.hidden = true;
   state.video = null;
 }
 
@@ -867,7 +869,10 @@ async function handleVideo(file) {
   video.setAttribute("muted", "");
   video.preload = "auto";
   video.crossOrigin = "anonymous";
-  document.body.appendChild(video);
+  const slot = $("videoSlot");
+  slot.textContent = "";
+  slot.appendChild(video);
+  $("videoChip").hidden = false;
 
   const ready = await new Promise((resolve) => {
     const ok = () => resolve(true);
