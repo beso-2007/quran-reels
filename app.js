@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261217b";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, exactReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261217b";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261217b";
 
 const $ = (id) => document.getElementById(id);
 
@@ -828,6 +828,9 @@ async function init() {
   fillBackgrounds();
   fillPresets();
   wireEvents();
+  // The inline guard in index.html watches this flag: if a stale cached app.js is
+  // running (or the module never loads), it reloads once with a cache-buster.
+  window.__quranReady = true;
 
   try {
     state.index = await loadSurahIndex();
