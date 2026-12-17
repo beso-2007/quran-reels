@@ -156,45 +156,57 @@ async function measureAvOffset(blob, effect) {
       video.onerror = resolve;
       setTimeout(resolve, 5000);
     });
+    if (typeof video.requestVideoFrameCallback !== "function") {
+      URL.revokeObjectURL(url);
+      return null;
+    }
+
     const probe = document.createElement("canvas");
     probe.width = 180;
     probe.height = 320;
     const pctx = probe.getContext("2d", { willReadFrequently: true });
 
-    let videoOnset = null;
-    const start = Math.max(0, audioOnset - 0.6);
-    const end = audioOnset + 1.2;
-    for (let t = start; t <= end; t += 0.04) {
-      await new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        };
-        video.addEventListener("seeked", finish, { once: true });
-        video.currentTime = t;
-        setTimeout(finish, 600);
-      });
-      pctx.drawImage(video, 0, 0, probe.width, probe.height);
-      const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
-      let gold = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        if (r > 70 && r - b > 28 && r >= g && g >= b) gold += 1;
-      }
-      if (gold > 4) {
-        videoOnset = t;
-        break;
-      }
-    }
+    const samples = [];
+    await video.play().catch(() => {});
+    await new Promise((resolve) => {
+      const stopAt = performance.now() + 3000;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        try {
+          video.pause();
+        } catch (err) {
+          // ignore
+        }
+        resolve();
+      };
+      const onFrame = (now, meta) => {
+        pctx.drawImage(video, 0, 0, probe.width, probe.height);
+        const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
+        let gold = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (r > 70 && r - b > 28 && r >= g && g >= b) gold += 1;
+        }
+        samples.push([meta.mediaTime, gold]);
+        if (meta.mediaTime > audioOnset + 1.2 || performance.now() > stopAt) {
+          finish();
+          return;
+        }
+        video.requestVideoFrameCallback(onFrame);
+      };
+      video.requestVideoFrameCallback(onFrame);
+      setTimeout(finish, 3200);
+    });
     URL.revokeObjectURL(url);
-    if (videoOnset === null) return null;
+
+    const hit = samples.find((entry) => entry[1] > 4);
+    if (!hit) return null;
     const bias = effect === "none" ? 0 : FADE_DETECT_BIAS;
-    return videoOnset - bias - audioOnset;
+    return hit[0] - bias - audioOnset;
   } catch (err) {
     return null;
   }
@@ -584,7 +596,7 @@ async function generate() {
     $("resultNote").textContent =
       ext === "mp4"
         ? `جاهز للنشر على ريلز وتيك توك وشورتس. المدة ${Math.round(total)} ثانية، المقاس ${state.size === "720x1280" ? "720p" : "1080p"}. ${timingLine}${syncLine}`
-        : "المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر.";
+        : `المتصفح ده أنتج WebM لأن مش بيدعم تشفير MP4 هنا. WebM مش بينفع يترفع على ريلز أو تيك توك. افتح التطبيق من Chrome أو Edge على الكمبيوتر (أو من Chrome على الأندرويد) عشان تطلع MP4 جاهز للنشر. ${timingLine}${syncLine}`;
 
     canvas.remove();
     $("result").hidden = false;
