@@ -471,3 +471,25 @@ button:active, .primary:active { transform: translateY(1px); }
   font-size: 13px;
   color: var(--muted);
 }
+
+/* The uploaded clip is decoded off-screen; only the canvas ever shows it. */
+.video-source {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+.badge-aligned {
+  flex: none;
+  font-size: 11px;
+  color: var(--gold);
+  background: rgba(216, 180, 115, 0.16);
+  border: 1px solid rgba(216, 180, 115, 0.45);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
