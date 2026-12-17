@@ -98,29 +98,48 @@ function leadingSilence(buffer) {
   return 0;
 }
 
-// quran.com's segments are absolute times in its own surah file; rebase them onto the
-// everyayah ayah file and rescale so the last word lands on the end of that file.
+// quran.com's segments are absolute times in its own surah file. The audio now comes from
+// that same recording, so the offsets carry over as they are; only the measured lead-in
+// silence is added. Pause marks (\u06da \u06d6 ...) sit in the text as their own token but have
+// no segment of their own, so each one borrows the timing of the word before it.
+const ARABIC_LETTER = /[\u0621-\u064a\u0671-\u06d3]/;
+
+function alignToTokens(tokens, marks) {
+  const isWord = tokens.map((word) => ARABIC_LETTER.test(word.replace(DIACRITICS, "")));
+  const slots = [];
+  isWord.forEach((ok, index) => {
+    if (ok) slots.push(index);
+  });
+  let list = marks;
+  if (slots.length === list.length - 4) list = list.slice(4); // basmala segments
+  if (slots.length !== list.length) return null;
+  const out = new Array(tokens.length).fill(null);
+  slots.forEach((slot, index) => {
+    out[slot] = list[index];
+  });
+  for (let i = 0; i < out.length; i++) {
+    if (out[i]) continue;
+    let source = null;
+    for (let j = i - 1; j >= 0 && !source; j--) source = out[j];
+    for (let j = i + 1; j < out.length && !source; j++) source = out[j];
+    out[i] = source;
+  }
+  return out.every(Boolean) ? out : null;
+}
+
 function verseWordTimings(text, verse, audioStart, audioDuration, leadSilence) {
   if (!verse || !verse.segments || !verse.segments.length) return null;
-  const words = String(text || "").split(/\s+/).filter(Boolean);
-  if (!words.length) return null;
+  const tokens = String(text || "").split(/\s+/).filter(Boolean);
+  if (!tokens.length) return null;
   const from = Number(verse.timestamp_from) || 0;
   const to = Number(verse.timestamp_to) || from;
-  const theirDuration = (to - from) / 1000;
-  const spoken = audioDuration - leadSilence;
-  if (!(theirDuration > 0) || !(spoken > 0)) return null;
-  const scale = spoken / theirDuration;
+  if (!(to - from > 0)) return null;
   const origin = audioStart + leadSilence;
-  let marks = verse.segments.map((item) => ({
-    start: origin + ((Number(item[1]) - from) / 1000) * scale,
-    end: origin + ((Number(item[2]) - from) / 1000) * scale
+  const marks = verse.segments.map((item) => ({
+    start: origin + (Number(item[1]) - from) / 1000,
+    end: origin + (Number(item[2]) - from) / 1000
   }));
-  if (marks.length > words.length) {
-    const extra = marks.length - words.length;
-    marks = extra === 4 ? marks.slice(4) : marks.slice(0, words.length);
-  }
-  if (marks.length !== words.length) return null;
-  return marks;
+  return alignToTokens(tokens, marks);
 }
 
 
