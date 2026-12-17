@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=20261217b">
+<link rel="stylesheet" href="app.css?v=20261217d">
 </head>
 <body>
 <header class="top">
@@ -75,9 +75,15 @@
           صورة من جهازك
           <input id="bgFile" type="file" accept="image/*">
         </label>
-        <button type="button" class="ghost" id="clearImage" hidden>شيل الصورة</button>
+        <label class="upload">
+          فيديو من جهازك
+          <input id="bgVideo" type="file" accept="video/mp4,video/webm,video/quicktime,video/*">
+        </label>
       </div>
-      <p class="hint" id="bgNote"></p>
+      <div class="upload-row">
+        <button type="button" class="ghost" id="clearImage" hidden>شيل الخلفية</button>
+      </div>
+      <p class="hint" id="bgNote">فيديو الخلفية بيتشغّل صامت وبيتكرر لو أقصر من التلاوة، والكلام بيفضل فوقه.</p>
     </section>
 
     <section class="card">
@@ -151,7 +157,7 @@
   </div>
 </main>
 
-<script src="boot.js?v=20261217b"></script>
-<script type="module" src="app.js?v=20261217b"></script>
+<script src="boot.js?v=20261217d"></script>
+<script type="module" src="app.js?v=20261217d"></script>
 </body>
 </html>
