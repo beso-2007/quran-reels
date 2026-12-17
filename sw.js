@@ -1,6 +1,6 @@
 // Service worker: caches the app shell and the recitation audio the user actually uses,
 // so the second visit works offline.
-const SHELL_CACHE = "quran-reels-shell-v3";
+const SHELL_CACHE = "quran-reels-shell-v4";
 const AUDIO_CACHE = "quran-audio-v1";
 
 const SHELL_FILES = [
@@ -41,7 +41,12 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
 
-  if (url.hostname === "everyayah.com" || url.hostname === "api.qurancdn.com") {
+  if (
+    url.hostname === "everyayah.com" ||
+    url.hostname === "api.qurancdn.com" ||
+    url.hostname === "verses.quran.com" ||
+    url.hostname === "mirrors.quranicaudio.com"
+  ) {
     event.respondWith(
       caches.open(AUDIO_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
