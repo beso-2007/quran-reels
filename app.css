@@ -472,15 +472,19 @@ button:active, .primary:active { transform: translateY(1px); }
   color: var(--muted);
 }
 
-/* The uploaded clip is decoded off-screen; only the canvas ever shows it. */
+/* The uploaded clip is decoded for the canvas only. It has to keep a real on-screen size:
+   a 2px or off-screen video is treated as invisible by the browser and never presents a new
+   frame, so every draw pulled the same first frame and the background looked frozen. */
 .video-source {
   position: fixed;
-  left: -9999px;
+  left: 0;
   top: 0;
-  width: 2px;
-  height: 2px;
+  width: 320px;
+  height: 180px;
   opacity: 0.01;
   pointer-events: none;
+  z-index: 0;
+  object-fit: cover;
 }
 
 .badge-aligned {
