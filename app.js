@@ -1,6 +1,6 @@
-import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261218g";
-import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261218g";
-import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261218g";
+import { BACKGROUNDS, createRenderer, toArabicDigits } from "./js/render.js?v=20261219a";
+import { RECITERS, audioUrl, reciterById, reciterLabel, hasWordTimings, timingKind, exactReciterCount, alignedReciterCount, loadSurahIndex, loadSurah, loadVerseTimings } from "./js/data.js?v=20261219a";
+import { buildAudioTimeline, canEncodeMp4, encodeMp4, recordFallback, recorderAvailable } from "./js/encode.js?v=20261219a";
 
 const $ = (id) => document.getElementById(id);
 
@@ -279,8 +279,6 @@ function updateAyahPreview() {
   $("stageNote").textContent = `سورة ${state.surah.ar} — ${range}`;
 }
 
-let previewRaf = 0;
-let previewClock = 0;
 let frameCanvas = null;
 
 // The clip is copied into a canvas first: drawing the <video> element straight into the
@@ -298,35 +296,23 @@ function syncVideoFrame() {
   ctx.drawImage(video, 0, 0, frameCanvas.width, frameCanvas.height);
 }
 
-// The preview steps the clip by seeking, exactly like the export does. Playback alone is not
-// reliable: a browser that decides the element is not worth painting keeps handing back the
-// same frame, which looked like the video never loaded.
+// The preview plays the clip in a real <video> element sitting behind the transparent text
+// canvas, so the browser animates it. Nothing in JS has to pull frames, which is what used to
+// freeze on some machines: the canvas only ever draws text and a scrim.
 function startVideoPreview() {
-  if (previewRaf) return;
-  const step = async () => {
-    if (!state.video || !renderer) {
-      previewRaf = 0;
-      return;
-    }
-    previewClock = (previewClock + 0.1) % Math.max(0.5, state.video.duration || 1);
-    try {
-      await seekVideo(state.video.el, previewClock);
-      syncVideoFrame();
-      if (frameCanvas) renderer.update({ video: frameCanvas });
-      renderer.drawAt(0.9);
-    } catch (err) {
-      previewRaf = 0;
-      return;
-    }
-    previewRaf = requestAnimationFrame(step);
-  };
-  previewRaf = requestAnimationFrame(step);
+  const video = state.video && state.video.el;
+  if (!video) return;
+  video.play().catch(() => {});
 }
 
 function stopVideoPreview() {
-  if (!previewRaf) return;
-  cancelAnimationFrame(previewRaf);
-  previewRaf = 0;
+  const video = state.video && state.video.el;
+  if (!video) return;
+  try {
+    video.pause();
+  } catch (err) {
+    // already stopped
+  }
 }
 
 async function renderPreview() {
@@ -340,7 +326,9 @@ async function renderPreview() {
     renderer = createRenderer(canvas, {
       background: state.bg,
       image: state.image,
-      video: state.video ? (frameCanvas || state.video.el) : null,
+      video: null,
+      transparent: true,
+      videoBehind: Boolean(state.video),
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -350,7 +338,9 @@ async function renderPreview() {
     renderer.update({
       background: state.bg,
       image: state.image,
-      video: state.video ? (frameCanvas || state.video.el) : null,
+      video: null,
+      transparent: true,
+      videoBehind: Boolean(state.video),
       watermark: state.watermark,
       effect: state.effect,
       surahName: state.surah ? "سورة " + state.surah.ar : "",
@@ -866,11 +856,20 @@ function clearVideo() {
     // already stopped
   }
   video.removeAttribute("src");
-  video.load();
+  try {
+    video.load();
+  } catch (err) {
+    // nothing decoded
+  }
   if (state.video.url) URL.revokeObjectURL(state.video.url);
-  if (video.parentNode) video.parentNode.removeChild(video);
+  const stageVideo = $("stageVideo");
+  if (video !== stageVideo && video.parentNode) video.parentNode.removeChild(video);
+  if (stageVideo) stageVideo.classList.remove("is-on");
   const chip = $("videoChip");
-  if (chip) chip.hidden = true;
+  if (chip) {
+    chip.hidden = true;
+    chip.textContent = "";
+  }
   frameCanvas = null;
   state.video = null;
 }
@@ -895,34 +894,30 @@ async function handleVideo(file) {
   $("bgNote").textContent = "بنقرا الفيديو...";
 
   const url = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.className = "video-source";
-  video.src = url;
-  video.muted = true;
-  video.defaultMuted = true;
-  video.loop = true;
-  video.playsInline = true;
-  video.setAttribute("playsinline", "");
-  video.setAttribute("muted", "");
-  video.preload = "auto";
-  video.crossOrigin = "anonymous";
-  const slot = $("videoSlot");
-  slot.textContent = "";
-  slot.appendChild(video);
+  const stageVideo = $("stageVideo");
+  // Drop the previous clip before the new source goes on the element clearVideo() would reset.
+  clearVideo();
+  stageVideo.src = url;
+  stageVideo.classList.add("is-on");
   $("videoChip").hidden = false;
 
   const ready = await new Promise((resolve) => {
     const ok = () => resolve(true);
     const fail = () => resolve(false);
-    video.addEventListener("loadeddata", ok, { once: true });
-    video.addEventListener("error", fail, { once: true });
-    setTimeout(() => resolve(video.readyState >= 2), 8000);
+    stageVideo.addEventListener("loadeddata", ok, { once: true });
+    stageVideo.addEventListener("error", fail, { once: true });
+    setTimeout(() => resolve(stageVideo.readyState >= 2), 8000);
   });
-  const duration = Number(video.duration);
-  if (!ready || !video.videoWidth || !(duration > 0) || !Number.isFinite(duration)) {
-    video.removeAttribute("src");
-    video.load();
-    video.remove();
+  const duration = Number(stageVideo.duration);
+  if (!ready || !stageVideo.videoWidth || !(duration > 0) || !Number.isFinite(duration)) {
+    stageVideo.removeAttribute("src");
+    try {
+      stageVideo.load();
+    } catch (err) {
+      // nothing decoded
+    }
+    stageVideo.classList.remove("is-on");
+    $("videoChip").hidden = true;
     URL.revokeObjectURL(url);
     $("bgNote").textContent = "مش قادر أقرا الفيديو ده. جرب MP4 أو WebM من نوع تاني.";
     return;
@@ -930,14 +925,12 @@ async function handleVideo(file) {
 
   // A decoded first frame before anything is drawn, so the export never opens on a green
   // or black frame.
-  await seekVideo(video, 0);
+  await seekVideo(stageVideo, 0);
 
   if (state.image && state.image.close) state.image.close();
   state.image = null;
-  clearVideo();
-  state.video = { el: video, url, name: file.name || "فيديو", duration };
+  state.video = { el: stageVideo, url, name: file.name || "فيديو", duration };
   frameCanvas = null;
-  syncVideoFrame();
   $("clearImage").hidden = false;
 
   const size = Math.round(file.size / (1024 * 1024));
@@ -948,18 +941,12 @@ async function handleVideo(file) {
   notes.push("التصدير مع فيديو بياخد وقت أطول من الصورة، سيب الصفحة مفتوحة.");
   notes.push("مفيش رفع لأي مكان.");
   $("bgNote").textContent = notes.join(" ");
+  $("videoChip").textContent = `الفيديو المختار: ${state.video.name} — ${size} ميجا، ${duration.toFixed(1)} ثانية.`;
   try {
     await renderPreview();
   } catch (err) {
     $("bgNote").textContent = `خطأ في المعاينة: ${String(err && err.message || err).slice(0, 80)}`;
     return;
-  }
-  // The preview drives the clip itself by seeking, so it does not wait on play(): a play()
-  // promise that never settles was leaving the preview frozen on the first frame.
-  try {
-    video.pause();
-  } catch (err) {
-    // already paused
   }
   startVideoPreview();
 }
