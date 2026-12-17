@@ -51,9 +51,18 @@
 
     <section class="card">
       <h2><span>٢</span> القارئ</h2>
-      <label class="field">القارئ
-        <select id="reciter"></select>
-      </label>
+      <div class="reciter-field">
+        <span class="field-label">القارئ</span>
+        <button type="button" class="reciter-toggle" id="reciterToggle" aria-expanded="false" aria-controls="reciterPanel">
+          <span class="reciter-current" id="reciterCurrent">…</span>
+          <span class="reciter-count" id="reciterCount"></span>
+        </button>
+        <div class="reciter-panel" id="reciterPanel" hidden>
+          <input type="search" id="reciterSearch" placeholder="اكتب اسم القارئ…" autocomplete="off" enterkeyhint="search" aria-label="بحث في القراء">
+          <ul class="reciter-list" id="reciterList" role="listbox" aria-label="اختيار القارئ"></ul>
+          <p class="reciter-empty" id="reciterEmpty" hidden>مفيش قارئ بالاسم ده.</p>
+        </div>
+      </div>
       <button type="button" class="ghost" id="tryAudio">تجربة الصوت</button>
       <p class="hint" id="timingNote"></p>
     </section>
